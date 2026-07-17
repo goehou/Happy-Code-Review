@@ -242,3 +242,9 @@ WantedBy=multi-user.target
 > **Webhook 抓增量**(谁推了 / 推了什么,实时推)+
 > **API 轮询抓存量**(代码库有什么,定时拉),两路落同一个 SQLite,
 > 一个看板合并读。多平台通过 provider 抽象统一,AI 审阅在看板上原地接入。
+
+---
+
+## 友情链接
+
+- [linux.do](https://linux.do)
