@@ -1,0 +1,14 @@
+services:
+  gitlab-monitor:
+    build: .
+    image: gitlab-monitor:latest
+    container_name: gitlab-monitor
+    restart: unless-stopped
+    ports:
+      - "5000:5000"
+    env_file:
+      - .env
+    volumes:
+      - ./data:/app/data        # 持久化 SQLite
+    environment:
+      - DB_PATH=/app/data/gitlab_monitor.db

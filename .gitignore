@@ -1,0 +1,22 @@
+# Secrets / env
+.env
+providers.json
+
+# Runtime data
+gitlab_monitor.db
+*.db
+
+# Python
+__pycache__/
+*.pyc
+
+# IDE / agent / tooling local state
+.claude/
+.cursor/
+.trellis/
+.pi-shots/
+
+# OS noise
+nul
+Thumbs.db
+.DS_Store

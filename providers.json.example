@@ -1,0 +1,26 @@
+[
+  {
+    "name": "company-gitlab",
+    "platform": "gitlab",
+    "api_base": "https://gitlab.example.com",
+    "token": "glpat-xxxxxxxxxxxxxxxx",
+    "webhook_secret": "change-me-random-1",
+    "enabled": true
+  },
+  {
+    "name": "github-personal",
+    "platform": "github",
+    "api_base": "https://api.github.com",
+    "token": "ghp_xxxxxxxxxxxx",
+    "webhook_secret": "change-me-random-2",
+    "enabled": true
+  },
+  {
+    "name": "gitee-org",
+    "platform": "gitee",
+    "api_base": "https://gitee.com/api/v5",
+    "token": "xxxxxxxx",
+    "webhook_secret": "change-me-random-3",
+    "enabled": true
+  }
+]
