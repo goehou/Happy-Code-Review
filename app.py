@@ -216,9 +216,11 @@ class GitLabProvider(Provider):
             "last_activity_at": p.get("last_activity_at"),
         } for p in ps]
 
-    def list_commits(self, remote_id, per_page=20):
-        cs = self._get(f"/api/v4/projects/{remote_id}/repository/commits",
-                       {"per_page": per_page})
+    def list_commits(self, remote_id, per_page=20, ref_name=None):
+        params = {"per_page": per_page}
+        if ref_name:
+            params["ref_name"] = ref_name
+        cs = self._get(f"/api/v4/projects/{remote_id}/repository/commits", params)
         out = []
         for cm in cs:
             stats = cm.get("stats") or {}
@@ -324,9 +326,12 @@ class GitHubProvider(Provider):
             "last_activity_at": p.get("pushed_at"),
         } for p in ps]
 
-    def list_commits(self, remote_id, per_page=20):
+    def list_commits(self, remote_id, per_page=20, ref_name=None):
         # remote_id = owner/repo
-        cs = self._get(f"/repos/{remote_id}/commits", {"per_page": per_page})
+        params = {"per_page": per_page}
+        if ref_name:
+            params["sha"] = ref_name   # github 用 sha 参数指定分支
+        cs = self._get(f"/repos/{remote_id}/commits", params)
         out = []
         for cm in cs:
             c = cm.get("commit", {})
@@ -438,9 +443,12 @@ class GiteeProvider(Provider):
             "last_activity_at": p.get("pushed_at"),
         } for p in ps]
 
-    def list_commits(self, remote_id, per_page=20):
+    def list_commits(self, remote_id, per_page=20, ref_name=None):
         # remote_id = owner/repo (Gitee commits 用 path 形式)
-        cs = self._get(f"/repos/{remote_id}/commits", {"per_page": per_page})
+        params = {"per_page": per_page}
+        if ref_name:
+            params["sha"] = ref_name
+        cs = self._get(f"/repos/{remote_id}/commits", params)
         out = []
         for cm in cs:
             c = cm.get("commit", {})
@@ -713,8 +721,17 @@ def sync_recent_commits(provider, projects, per_project=20):
     fetched = now_iso()
     for p in projects:
         gid = _gid(plat, inst, p["remote_id"])
+        # 除默认分支外, 开发主战场 develop 也抓 (很多团队合入 develop)
+        refs = [None]
+        if plat == "gitlab":
+            refs = ["main", "develop"]
+            if p.get("default_branch") and p["default_branch"] not in refs:
+                refs.append(p["default_branch"])   # 如 master
         try:
-            cs = provider.list_commits(p["remote_id"], per_page=per_project)
+            cs = []
+            for ref in refs:
+                cs += provider.list_commits(p["remote_id"], per_page=per_project,
+                                            ref_name=ref)
         except Exception:
             continue
         with db() as c:
