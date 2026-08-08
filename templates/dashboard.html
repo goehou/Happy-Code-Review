@@ -27,9 +27,13 @@ header h1{margin:0 0 4px;font-size:22px;font-weight:600;display:flex;align-items
 header h1 svg{width:22px;height:22px;color:#fbbf24}
 header .sub{opacity:.92;font-size:13px;position:relative}
 nav{position:sticky;top:0;z-index:50;background:var(--glass);backdrop-filter:blur(14px) saturate(140%);border-bottom:1px solid var(--border-soft);padding:10px 30px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-nav a{color:var(--muted);padding:6px 12px;border-radius:8px;font-size:13px;font-weight:500;transition:all .18s}
-nav a:hover{background:rgba(99,102,241,.14);color:var(--text);text-decoration:none}
+.tab{background:transparent;border:1px solid transparent;color:var(--muted);padding:7px 14px;border-radius:8px;font:13px/1 'Fira Sans',inherit;font-weight:500;cursor:pointer;transition:all .18s;white-space:nowrap}
+.tab:hover{background:rgba(99,102,241,.14);color:var(--text)}
+.tab.active{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;border-color:transparent;box-shadow:0 4px 14px rgba(99,102,241,.4)}
+.nav-right{margin-left:auto;display:flex;gap:8px;align-items:center}
 main{max-width:1280px;margin:0 auto;padding:22px 16px 120px}
+.tab-pane{display:none;animation:fade .2s ease-out}
+.tab-pane.active{display:block}
 .card{background:linear-gradient(180deg,var(--card),#1a2438);border:1px solid var(--border-soft);border-radius:var(--radius);margin:18px 0;overflow:hidden;transition:border-color .2s,box-shadow .2s,transform .2s;box-shadow:0 1px 0 rgba(255,255,255,.02) inset}
 .card:hover{border-color:var(--accent);box-shadow:0 12px 36px rgba(2,6,23,.5),0 0 0 1px rgba(99,102,241,.25);transform:translateY(-1px)}
 .card-head{padding:14px 18px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:12px;user-select:none;transition:background .18s}
@@ -67,12 +71,20 @@ tr:hover td{background:rgba(99,102,241,.06)}
 .btn.ai{border-color:rgba(245,158,11,.5);color:var(--accent-cta2)}
 .btn.ai:hover{background:rgba(245,158,11,.12);color:var(--accent-cta2);border-color:var(--accent-cta2)}
 .btn-row{white-space:nowrap}
-.stat{display:inline-flex;flex-direction:column;background:linear-gradient(180deg,var(--card),#19233a);border:1px solid var(--border-soft);border-radius:10px;padding:10px 16px;margin:4px 8px 4px 0;transition:transform .18s,border-color .18s,box-shadow .18s;min-width:84px}
+.stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:18px 0}
+.stat{display:flex;flex-direction:column;background:linear-gradient(180deg,var(--card),#19233a);border:1px solid var(--border-soft);border-radius:10px;padding:12px 16px;transition:transform .18s,border-color .18s,box-shadow .18s;min-width:84px}
 .stat:hover{transform:translateY(-2px);border-color:var(--accent);box-shadow:0 6px 18px rgba(99,102,241,.22)}
 .stat b{font-size:22px;color:var(--accent2);display:block;font-family:'Fira Code',monospace;line-height:1.2}
 .stat span{font-size:11px;color:var(--muted);margin-top:2px}
 .clickable{cursor:pointer}
 .ic{width:1em;height:1em;display:inline-block;vertical-align:-0.125em;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+/* 数据条 — 语言/活跃度共用 */
+.bar-wrap{display:flex;align-items:center;gap:10px;min-width:160px}
+.bar{flex:1;height:8px;background:var(--card2);border-radius:4px;overflow:hidden;min-width:100px}
+.bar-fill{height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));border-radius:4px;transition:width .4s ease}
+.bar-pct{font-size:11px;color:var(--muted);font-family:'Fira Code',monospace;min-width:38px;text-align:right}
+.contrib-table-wrap{overflow-x:auto;border:1px solid var(--border-soft);border-radius:10px}
+.accent-num{color:var(--accent2);font-family:'Fira Code',monospace;font-size:15px}
 /* diff modal */
 .overlay{position:fixed;inset:0;background:rgba(2,6,23,.72);backdrop-filter:blur(4px);z-index:200;display:none;align-items:center;justify-content:center;padding:24px}
 .overlay.show{display:flex}
@@ -138,7 +150,7 @@ tr:hover td{background:rgba(99,102,241,.06)}
 @keyframes spin{to{transform:rotate(360deg)}}
 @media(max-width:720px){.ai-panel{width:calc(100vw - 32px);height:calc(100vh - 100px)}nav{padding:8px 14px}main{padding:12px}header{padding:16px}.overlay{padding:12px}.modal{max-height:92vh}}
 @media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}html{scroll-behavior:auto}}
-nav select{margin-left:auto;background:var(--card2);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:5px 10px;font-size:13px;font-family:inherit;cursor:pointer;transition:border-color .15s}
+nav select{background:var(--card2);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:5px 10px;font-size:13px;font-family:inherit;cursor:pointer;transition:border-color .15s}
 nav select:hover{border-color:var(--accent2)}
 nav select:focus{outline:none;border-color:var(--accent2)}
 .platform-badge{display:inline-block;font-size:10px;padding:2px 7px;border-radius:5px;margin-left:6px;text-transform:uppercase;font-weight:600;vertical-align:middle;letter-spacing:.3px}
@@ -154,6 +166,7 @@ nav select:focus{outline:none;border-color:var(--accent2)}
 <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></symbol>
 <symbol id="i-x" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></symbol>
 <symbol id="i-activity" viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></symbol>
+<symbol id="i-trophy" viewBox="0 0 24 24"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></symbol>
 <symbol id="i-bot" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="5" r="2"/><path d="M12 7v4"/><line x1="8" y1="16" x2="8" y2="16"/><line x1="16" y1="16" x2="16" y2="16"/></symbol>
 <symbol id="i-min" viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/></symbol>
 <symbol id="i-plus" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></symbol>
@@ -167,156 +180,210 @@ nav select:focus{outline:none;border-color:var(--accent2)}
   <div class="sub">共 {{ projects|length }} 个项目 · {{ diffs|length }} 条提交扫描</div>
 </header>
 <nav>
-  <a href="#s1">① 推送</a>
-  <a href="#s2">② 代码库</a>
-  <a href="#s3">③ 贡献者</a>
-  <a href="#s4">④ 代码汇总</a>
-  <a href="#s5">⑤ 提交扫描</a>
-  <a href="#s6">⑥ 语言统计</a>
-  <select id="platformSelect" aria-label="平台筛选" onchange="filterPlatform()">
-    {% for p in providers %}
-    <option value="{{ p.platform }}">{{ p.instance_name }}</option>
-    {% endfor %}
-  </select>
+  <button class="tab active" data-tab="overview">📊 概览</button>
+  <button class="tab" data-tab="pushes">📥 推送</button>
+  <button class="tab" data-tab="repos">📦 代码库</button>
+  <button class="tab" data-tab="commits">🔍 提交</button>
+  <div class="nav-right">
+    <select id="platformSelect" aria-label="平台筛选" onchange="filterPlatform()">
+      <option value="">全部平台</option>
+      {% for p in providers %}
+      <option value="{{ p.platform }}">{{ p.instance_name }}</option>
+      {% endfor %}
+    </select>
+  </div>
 </nav>
 <main>
 
-<div class="stat"><b>{{ projects|length }}</b><span>项目</span></div>
-<div class="stat"><b>{{ summaries|length }}</b><span>已扫描</span></div>
-<div class="stat"><b>{{ diffs|length }}</b><span>提交 diff</span></div>
-<div class="stat"><b>{{ top[0].cnt if top else 0 }}</b><span>最活跃提交</span></div>
-<div class="stat"><b>{{ lang_summary|length }}</b><span>语言种类</span></div>
+<!-- ============ 概览 ============ -->
+<section class="tab-pane active" data-pane="overview">
+  <div class="stat-grid">
+    <div class="stat"><b>{{ projects|length }}</b><span>项目</span></div>
+    <div class="stat"><b>{{ summaries|length }}</b><span>已扫描</span></div>
+    <div class="stat"><b>{{ diffs|length }}</b><span>提交 diff</span></div>
+    <div class="stat"><b>{{ top[0].cnt if top else 0 }}</b><span>最活跃提交</span></div>
+    <div class="stat"><b>{{ lang_summary|length }}</b><span>语言种类</span></div>
+  </div>
 
-<!-- ① -->
-<div class="card" id="s1">
-  <div class="card-head" onclick="toggleCard(this)"><h2>① 最近推送(谁推了 / 推了什么)</h2><div class="head-tools" onclick="event.stopPropagation()"><div class="search-wrap"><svg class="ic"><use href="#i-search"/></use></svg><input class="search-input" list="dl-s1" id="search-s1" placeholder="搜索 谁/项目/提交..." aria-label="搜索推送记录"></div><datalist id="dl-s1"></datalist></div><span class="chev">▼</span></div>
-  <div class="card-body"><table>
-    <tr><th>时间</th><th>谁</th><th>项目 / 分支</th><th>提交内容</th></tr>
-    {% for p in pushes %}
-    <tr data-platform="{{ p.platform or '' }}">
-      <td class="muted">{{ p.received_at[:19].replace('T',' ') }}</td>
-      <td>{{ p.user_name or '-' }}<br><span class="muted">{{ p.user_email or '' }}</span></td>
-      <td><a href="{{ p.project_web_url }}">{{ p.project_name }}</a><br><code>{{ (p.ref or '').replace('refs/heads/','') }}</code> · {{ p.total_commits }} commits</td>
-      <td>
-        {% set commits = p.commits_json | from_json %}
-        {% for c in commits %}
-          <div class="msg">{{ c.message.split('\n')[0] }}</div>
-          <div class="muted">by {{ (c.author or {}).name }} · {{ (c.id or '')[:8] }} <a href="{{ c.url }}" target="_blank">↗</a></div>
-          {% if c.added or c.modified or c.removed %}
+  <!-- 🏆 最活跃贡献者 (新表,复用后端已传的 top 数据) -->
+  <div class="card" id="s-top">
+    <div class="card-head" onclick="toggleCard(this)"><h2><svg class="ic"><use href="#i-trophy"/></use></svg>最活跃贡献者 Top {{ top|length if top else 0 }}</h2><span class="chev">▼</span></div>
+    <div class="card-body"><table>
+      <thead><tr><th style="width:40px">#</th><th>贡献者</th><th style="width:80px">提交数</th><th>活跃度</th></tr></thead>
+      <tbody>
+      {% set top_max = top[0].cnt if top else 1 %}
+      {% for t in top %}
+      <tr>
+        <td class="muted">{{ loop.index }}</td>
+        <td>{{ t.author_name or '-' }}<br><span class="muted">{{ t.author_email or '' }}</span></td>
+        <td><span class="accent-num">{{ t.cnt }}</span></td>
+        <td>
+          <div class="bar-wrap">
+            <div class="bar"><div class="bar-fill" style="width:{{ (t.cnt * 100 // top_max) if top_max else 0 }}%"></div></div>
+            <span class="bar-pct">{{ (t.cnt * 100 // top_max) if top_max else 0 }}%</span>
+          </div>
+        </td>
+      </tr>
+      {% else %}<tr><td colspan="4" class="empty">暂无数据</td></tr>{% endfor %}
+      </tbody>
+    </table></div>
+  </div>
+
+  <!-- ⑥ 全语言统计 (美化:百分比+渐变条) -->
+  <div class="card" id="s6">
+    <div class="card-head" onclick="toggleCard(this)"><h2>全语言统计</h2><div class="head-tools" onclick="event.stopPropagation()"><div class="search-wrap"><svg class="ic"><use href="#i-search"/></use></svg><input class="search-input" list="dl-s6" id="search-s6" placeholder="搜索 语言后缀..." aria-label="搜索语言统计"></div><datalist id="dl-s6"></datalist></div><span class="chev">▼</span></div>
+    <div class="card-body"><table>
+      <thead><tr><th>语言(后缀)</th><th style="width:90px">文件数</th><th>占比</th></tr></thead>
+      <tbody>
+      {% set lang_total = lang_summary | map(attribute='1') | sum %}
+      {% for ext, cnt in lang_summary %}
+      <tr><td><code>{{ ext }}</code></td><td>{{ cnt }}</td>
+        <td>
+          <div class="bar-wrap">
+            <div class="bar"><div class="bar-fill" style="width:{{ (cnt * 100 // lang_total) if lang_total else 0 }}%"></div></div>
+            <span class="bar-pct">{{ (cnt * 100 / lang_total) | round(1) if lang_total else 0 }}%</span>
+          </div>
+        </td></tr>
+      {% else %}<tr><td colspan="3" class="empty">暂无数据</td></tr>{% endfor %}
+      <tr class="no-match" style="display:none"><td colspan="3" class="empty">无匹配结果</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+</section>
+
+<!-- ============ 推送 ============ -->
+<section class="tab-pane" data-pane="pushes">
+  <!-- ① -->
+  <div class="card" id="s1">
+    <div class="card-head" onclick="toggleCard(this)"><h2>① 最近推送(谁推了 / 推了什么)</h2><div class="head-tools" onclick="event.stopPropagation()"><div class="search-wrap"><svg class="ic"><use href="#i-search"/></use></svg><input class="search-input" list="dl-s1" id="search-s1" placeholder="搜索 谁/项目/提交..." aria-label="搜索推送记录"></div><datalist id="dl-s1"></datalist></div><span class="chev">▼</span></div>
+    <div class="card-body"><table>
+      <thead><tr><th>时间</th><th>谁</th><th>项目 / 分支</th><th>提交内容</th></tr></thead>
+      <tbody>
+      {% for p in pushes %}
+      <tr data-platform="{{ p.platform or '' }}">
+        <td class="muted">{{ p.received_at[:19].replace('T',' ') }}</td>
+        <td>{{ p.user_name or '-' }}<br><span class="muted">{{ p.user_email or '' }}</span></td>
+        <td><a href="{{ p.project_web_url }}">{{ p.project_name }}</a><br><code>{{ (p.ref or '').replace('refs/heads/','') }}</code> · {{ p.total_commits }} commits</td>
+        <td>
+          {% set commits = p.commits_json | from_json %}
+          {% for c in commits %}
+            <div class="msg">{{ c.message.split('\n')[0] }}</div>
+            <div class="muted">by {{ (c.author or {}).name }} · {{ (c.id or '')[:8] }} <a href="{{ c.url }}" target="_blank">↗</a></div>
+            {% if c.added or c.modified or c.removed %}
+            <div class="muted" style="margin-top:2px">
+              {% for f in c.added %}<span class="add">+{{ f }}</span> {% endfor %}
+              {% for f in c.modified %}<span class="mod">~{{ f }}</span> {% endfor %}
+              {% for f in c.removed %}<span class="del">-{{ f }}</span> {% endfor %}
+            </div>
+            {% endif %}
+            <hr style="border:0;border-top:1px dashed var(--border);margin:4px 0">
+          {% endfor %}
+        </td>
+      </tr>
+      {% else %}<tr><td colspan=4 class="empty">暂无推送事件。配置 Push webhook 后会实时出现。</td></tr>{% endfor %}
+      <tr class="no-match" style="display:none"><td colspan="4" class="empty">无匹配结果</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+</section>
+
+<!-- ============ 代码库 ============ -->
+<section class="tab-pane" data-pane="repos">
+  <!-- ② -->
+  <div class="card" id="s2">
+    <div class="card-head" onclick="toggleCard(this)"><h2>② 代码库有什么</h2><div class="head-tools" onclick="event.stopPropagation()"><div class="search-wrap"><svg class="ic"><use href="#i-search"/></use></svg><input class="search-input" list="dl-s2" id="search-s2" placeholder="搜索 项目名..." aria-label="搜索代码库"></div><datalist id="dl-s2"></datalist></div><span class="chev">▼</span></div>
+    <div class="card-body"><table>
+      <thead><tr><th>项目</th><th>分支</th><th>可见</th><th>最后活动</th><th>链接</th><th>AI 审阅</th></tr></thead>
+      <tbody>
+      {% for p in projects %}
+      <tr data-platform="{{ p.platform or '' }}">
+        <td>{{ p.path_with_namespace or p.name }} <span class="platform-badge {{ p.platform }}">{{ p.platform or '?' }}</span></td>
+        <td><code>{{ p.default_branch or '-' }}</code></td>
+        <td>{{ p.visibility or '-' }}</td>
+        <td class="muted">{{ (p.last_activity_at or '')[:19].replace('T',' ') }}</td>
+        <td><a href="{{ p.web_url }}" target="_blank">打开 ↗</a></td>
+        <td class="btn-row"><button class="btn ai" onclick="reviewProject('{{ p.id }}','{{ p.path_with_namespace or p.name }}')"><svg class="ic"><use href="#i-spark"/></use></svg>对话审阅</button></td>
+      </tr>
+      {% else %}<tr><td colspan=6 class="empty">暂无项目。设置 GITLAB_TOKEN 后自动同步。</td></tr>{% endfor %}
+      <tr class="no-match" style="display:none"><td colspan="6" class="empty">无匹配结果</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+
+  <!-- ④ -->
+  <div class="card" id="s4">
+    <div class="card-head" onclick="toggleCard(this)"><h2>④ 全部代码库汇总(代码扫描)</h2><div class="head-tools" onclick="event.stopPropagation()"><div class="search-wrap"><svg class="ic"><use href="#i-search"/></use></svg><input class="search-input" list="dl-s4" id="search-s4" placeholder="搜索 项目名..." aria-label="搜索代码汇总"></div><datalist id="dl-s4"></datalist></div><span class="chev">▼</span></div>
+    <div class="card-body"><table>
+      <thead><tr><th>项目</th><th>文件数</th><th>语言分布</th><th>扫描时间</th><th>AI</th></tr></thead>
+      <tbody>
+      {% for s in summaries %}
+      <tr data-pid="{{ s.project_id }}" data-pname="{{ s.project_name }}" data-platform="{{ s.platform or '' }}">
+        <td>{{ s.project_name }} <span class="platform-badge {{ s.platform }}">{{ s.platform or '?' }}</span></td>
+        <td><span class="badge green">{{ s.total_files }}</span></td>
+        <td class="muted">
+          {% set langs = s.extensions_json | from_json %}
+          {% for ext, cnt in langs.items() | sort(reverse=true, attribute='1') %}
+            {% if loop.index0 < 5 %}<code>{{ ext }}</code>:{{ cnt }}{% if not loop.last or langs|length > 5 %} · {% endif %}{% endif %}
+          {% endfor %}
+          {% if langs|length > 5 %}+{{ langs|length - 5 }}种{% endif %}
+        </td>
+        <td class="muted">{{ (s.scanned_at or '')[:16].replace('T',' ') or '未扫描' }}</td>
+        <td class="btn-row"><button class="btn ai" onclick="reviewProject('{{ s.project_id }}','{{ s.project_name }}')"><svg class="ic"><use href="#i-spark"/></use></svg>审阅</button></td>
+      </tr>
+      {% else %}<tr><td colspan=5 class="empty">后台正在扫描...</td></tr>{% endfor %}
+      <tr class="no-match" style="display:none"><td colspan="5" class="empty">无匹配结果</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+</section>
+
+<!-- ============ 提交 ============ -->
+<section class="tab-pane" data-pane="commits">
+  <!-- ⑤ -->
+  <div class="card" id="s5">
+    <div class="card-head" onclick="toggleCard(this)"><h2>⑤ 别人最近提交扫描(实时 diff)</h2><div class="head-tools" onclick="event.stopPropagation()"><div class="search-wrap"><svg class="ic"><use href="#i-search"/></use></svg><input class="search-input" list="dl-s5" id="search-s5" placeholder="搜索 谁/项目/标题..." aria-label="搜索提交扫描"></div><datalist id="dl-s5"></datalist><button class="btn" id="refreshDiffsBtn" onclick="refreshDiffs()" title="刷新 diff"><svg class="ic"><use href="#i-refresh"/></use></button></div><span class="chev">▼</span></div>
+    <div class="card-body"><table>
+      <thead><tr><th>提交时间</th><th>谁</th><th>项目</th><th>标题</th><th>变更</th><th>操作</th></tr></thead>
+      <tbody>
+      {% for d in diffs %}
+      <tr data-platform="{{ d.platform or '' }}">
+        <td class="muted">{{ (d.committed_date or d.authored_date or d.fetched_at or '')[:16].replace('T',' ') }}</td>
+        <td>{{ d.author_name or '-' }}<br><span class="muted">{{ d.author_email or '' }}</span></td>
+        <td class="muted">{{ d.project_name or '-' }} <span class="platform-badge {{ d.platform }}">{{ d.platform or '?' }}</span></td>
+        <td class="msg">{{ (d.title or '')[:80] }}</td>
+        <td>
+          <span class="add">+{{ d.total_additions }}</span> <span class="del">-{{ d.total_deletions }}</span>
+          <span class="muted">({{ d.files_changed }} 文件)</span>
+          {% set detail = d.diff_detail | from_json %}
+          {% if detail %}
           <div class="muted" style="margin-top:2px">
-            {% for f in c.added %}<span class="add">+{{ f }}</span> {% endfor %}
-            {% for f in c.modified %}<span class="mod">~{{ f }}</span> {% endfor %}
-            {% for f in c.removed %}<span class="del">-{{ f }}</span> {% endfor %}
+            {% for f in detail[:3] %}<div><code>{{ f.extension }}</code> {{ (f.path.split('/')|last)[:24] }} <span class="add">+{{ f.additions }}</span> <span class="del">-{{ f.deletions }}</span></div>{% endfor %}
+            {% if detail|length > 3 %}<div>... +{{ detail|length - 3 }} 文件</div>{% endif %}
           </div>
           {% endif %}
-          <hr style="border:0;border-top:1px dashed var(--border);margin:4px 0">
-        {% endfor %}
-      </td>
-    </tr>
-    {% else %}<tr><td colspan=4 class="empty">暂无推送事件。配置 Push webhook 后会实时出现。</td></tr>{% endfor %}
-    <tr class="no-match" style="display:none"><td colspan="4" class="empty">无匹配结果</td></tr>
-  </table></div>
-</div>
-
-<!-- ② -->
-<div class="card" id="s2">
-  <div class="card-head" onclick="toggleCard(this)"><h2>② 代码库有什么</h2><div class="head-tools" onclick="event.stopPropagation()"><div class="search-wrap"><svg class="ic"><use href="#i-search"/></use></svg><input class="search-input" list="dl-s2" id="search-s2" placeholder="搜索 项目名..." aria-label="搜索代码库"></div><datalist id="dl-s2"></datalist></div><span class="chev">▼</span></div>
-  <div class="card-body"><table>
-    <tr><th>项目</th><th>分支</th><th>可见</th><th>最后活动</th><th>链接</th><th>AI 审阅</th></tr>
-    {% for p in projects %}
-    <tr data-platform="{{ p.platform or '' }}">
-      <td>{{ p.path_with_namespace or p.name }} <span class="platform-badge {{ p.platform }}">{{ p.platform or '?' }}</span></td>
-      <td><code>{{ p.default_branch or '-' }}</code></td>
-      <td>{{ p.visibility or '-' }}</td>
-      <td class="muted">{{ (p.last_activity_at or '')[:19].replace('T',' ') }}</td>
-      <td><a href="{{ p.web_url }}" target="_blank">打开 ↗</a></td>
-      <td class="btn-row"><button class="btn ai" onclick="reviewProject('{{ p.id }}','{{ p.path_with_namespace or p.name }}')"><svg class="ic"><use href="#i-spark"/></use></svg>对话审阅</button></td>
-    </tr>
-    {% else %}<tr><td colspan=6 class="empty">暂无项目。设置 GITLAB_TOKEN 后自动同步。</td></tr>{% endfor %}
-    <tr class="no-match" style="display:none"><td colspan="6" class="empty">无匹配结果</td></tr>
-  </table></div>
-</div>
-
-<!-- ③ -->
-<div class="card" id="s3">
-  <div class="card-head" onclick="toggleCard(this)"><h2>③ 贡献者提交</h2><div class="head-tools" onclick="event.stopPropagation()"><div class="search-wrap"><svg class="ic"><use href="#i-search"/></use></svg><input class="search-input" id="search-s3" list="dl-s3" placeholder="搜索 提交/项目..." aria-label="搜索贡献者提交"></div><datalist id="dl-s3"></datalist></div><span class="chev">▼</span></div>
-  <div class="card-body" style="padding:14px 18px">
-    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-      <select id="contribSelect" aria-label="选择贡献者" style="flex:1;min-width:200px;background:var(--card2);border:1px solid var(--border);color:var(--text);border-radius:6px;padding:6px 8px;font-size:13px;font-family:inherit;cursor:pointer"></select>
-    </div>
-    <div id="contribInline" style="margin-top:12px"><div class="empty" id="contribInlineHint">选择一个贡献者查看其最近提交</div><div class="no-match" style="display:none"><div class="empty">无匹配结果</div></div></div>
+        </td>
+        <td class="btn-row">
+          <button class="btn" onclick="openDiff('{{ d.commit_id }}')"><svg class="ic"><use href="#i-file"/></use></svg>详情</button>
+          <button class="btn ai" onclick="reviewCommit('{{ d.commit_id }}','{{ (d.title or '')[:40] }}')"><svg class="ic"><use href="#i-spark"/></use></svg>审阅</button>
+        </td>
+      </tr>
+      {% else %}<tr><td colspan=6 class="empty">暂无提交扫描数据。</td></tr>{% endfor %}
+      <tr class="no-match" style="display:none"><td colspan="6" class="empty">无匹配结果</td></tr>
+      </tbody>
+    </table></div>
   </div>
-</div>
 
-<!-- ④ -->
-<div class="card" id="s4">
-  <div class="card-head" onclick="toggleCard(this)"><h2>④ 全部代码库汇总(代码扫描)</h2><div class="head-tools" onclick="event.stopPropagation()"><div class="search-wrap"><svg class="ic"><use href="#i-search"/></use></svg><input class="search-input" list="dl-s4" id="search-s4" placeholder="搜索 项目名..." aria-label="搜索代码汇总"></div><datalist id="dl-s4"></datalist></div><span class="chev">▼</span></div>
-  <div class="card-body"><table>
-    <tr><th>项目</th><th>文件数</th><th>语言分布</th><th>扫描时间</th><th>AI</th></tr>
-    {% for s in summaries %}
-    <tr data-pid="{{ s.project_id }}" data-pname="{{ s.project_name }}" data-platform="{{ s.platform or '' }}">
-      <td>{{ s.project_name }} <span class="platform-badge {{ s.platform }}">{{ s.platform or '?' }}</span></td>
-      <td><span class="badge green">{{ s.total_files }}</span></td>
-      <td class="muted">
-        {% set langs = s.extensions_json | from_json %}
-        {% for ext, cnt in langs.items() | sort(reverse=true, attribute='1') %}
-          {% if loop.index0 < 5 %}<code>{{ ext }}</code>:{{ cnt }}{% if not loop.last or langs|length > 5 %} · {% endif %}{% endif %}
-        {% endfor %}
-        {% if langs|length > 5 %}+{{ langs|length - 5 }}种{% endif %}
-      </td>
-      <td class="muted">{{ (s.scanned_at or '')[:16].replace('T',' ') or '未扫描' }}</td>
-      <td class="btn-row"><button class="btn ai" onclick="reviewProject('{{ s.project_id }}','{{ s.project_name }}')"><svg class="ic"><use href="#i-spark"/></use></svg>审阅</button></td>
-    </tr>
-    {% else %}<tr><td colspan=5 class="empty">后台正在扫描...</td></tr>{% endfor %}
-    <tr class="no-match" style="display:none"><td colspan="5" class="empty">无匹配结果</td></tr>
-  </table></div>
-</div>
-
-<!-- ⑤ -->
-<div class="card" id="s5">
-  <div class="card-head" onclick="toggleCard(this)"><h2>⑤ 别人最近提交扫描(实时 diff)</h2><div class="head-tools" onclick="event.stopPropagation()"><div class="search-wrap"><svg class="ic"><use href="#i-search"/></use></svg><input class="search-input" list="dl-s5" id="search-s5" placeholder="搜索 谁/项目/标题..." aria-label="搜索提交扫描"></div><datalist id="dl-s5"></datalist><button class="btn" id="refreshDiffsBtn" onclick="refreshDiffs()" title="刷新 diff"><svg class="ic"><use href="#i-refresh"/></use></button></div><span class="chev">▼</span></div>
-  <div class="card-body"><table>
-    <tr><th>提交时间</th><th>谁</th><th>项目</th><th>标题</th><th>变更</th><th>操作</th></tr>
-    {% for d in diffs %}
-    <tr data-platform="{{ d.platform or '' }}">
-      <td class="muted">{{ (d.committed_date or d.authored_date or d.fetched_at or '')[:16].replace('T',' ') }}</td>
-      <td>{{ d.author_name or '-' }}<br><span class="muted">{{ d.author_email or '' }}</span></td>
-      <td class="muted">{{ d.project_name or '-' }} <span class="platform-badge {{ d.platform }}">{{ d.platform or '?' }}</span></td>
-      <td class="msg">{{ (d.title or '')[:80] }}</td>
-      <td>
-        <span class="add">+{{ d.total_additions }}</span> <span class="del">-{{ d.total_deletions }}</span>
-        <span class="muted">({{ d.files_changed }} 文件)</span>
-        {% set detail = d.diff_detail | from_json %}
-        {% if detail %}
-        <div class="muted" style="margin-top:2px">
-          {% for f in detail[:3] %}<div><code>{{ f.extension }}</code> {{ (f.path.split('/')|last)[:24] }} <span class="add">+{{ f.additions }}</span> <span class="del">-{{ f.deletions }}</span></div>{% endfor %}
-          {% if detail|length > 3 %}<div>... +{{ detail|length - 3 }} 文件</div>{% endif %}
-        </div>
-        {% endif %}
-      </td>
-      <td class="btn-row">
-        <button class="btn" onclick="openDiff('{{ d.commit_id }}')"><svg class="ic"><use href="#i-file"/></use></svg>详情</button>
-        <button class="btn ai" onclick="reviewCommit('{{ d.commit_id }}','{{ (d.title or '')[:40] }}')"><svg class="ic"><use href="#i-spark"/></use></svg>审阅</button>
-      </td>
-    </tr>
-    {% else %}<tr><td colspan=6 class="empty">暂无提交扫描数据。</td></tr>{% endfor %}
-    <tr class="no-match" style="display:none"><td colspan="6" class="empty">无匹配结果</td></tr>
-  </table></div>
-</div>
-
-<!-- ⑥ -->
-<div class="card" id="s6">
-  <div class="card-head" onclick="toggleCard(this)"><h2>⑥ 全语言统计</h2><div class="head-tools" onclick="event.stopPropagation()"><div class="search-wrap"><svg class="ic"><use href="#i-search"/></use></svg><input class="search-input" list="dl-s6" id="search-s6" placeholder="搜索 语言后缀..." aria-label="搜索语言统计"></div><datalist id="dl-s6"></datalist></div><span class="chev">▼</span></div>
-  <div class="card-body"><table>
-    <tr><th>语言(后缀)</th><th>文件数</th><th>占比</th></tr>
-    {% set lang_total = lang_summary | map(attribute='1') | sum %}
-    {% for ext, cnt in lang_summary %}
-    <tr><td><code>{{ ext }}</code></td><td>{{ cnt }}</td>
-      <td><div style="background:var(--accent);height:6px;border-radius:3px;width:{{ (cnt * 100 // lang_total) if lang_total else 0 }}%;max-width:200px;transition:width .3s"></div></td></tr>
-    {% else %}<tr><td colspan=3 class="empty">暂无数据</td></tr>{% endfor %}
-    <tr class="no-match" style="display:none"><td colspan="3" class="empty">无匹配结果</td></tr>
-  </table></div>
-</div>
+  <!-- ③ 贡献者提交(改为表格) -->
+  <div class="card" id="s3">
+    <div class="card-head" onclick="toggleCard(this)"><h2>③ 贡献者提交</h2><div class="head-tools" onclick="event.stopPropagation()"><div class="search-wrap"><svg class="ic"><use href="#i-search"/></use></svg><input class="search-input" id="search-s3" list="dl-s3" placeholder="搜索 提交/项目..." aria-label="搜索贡献者提交"></div><datalist id="dl-s3"></datalist></div><span class="chev">▼</span></div>
+    <div class="card-body" style="padding:14px 18px">
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px">
+        <select id="contribSelect" aria-label="选择贡献者" style="flex:1;min-width:200px;background:var(--card2);border:1px solid var(--border);color:var(--text);border-radius:6px;padding:6px 8px;font-size:13px;font-family:inherit;cursor:pointer"></select>
+      </div>
+      <div id="contribInline"><div class="empty" id="contribInlineHint">选择一个贡献者查看其最近提交</div><div class="no-match" style="display:none"><div class="empty">无匹配结果</div></div></div>
+    </div>
+  </div>
+</section>
 
 </main>
 
@@ -368,6 +435,17 @@ nav select:focus{outline:none;border-color:var(--accent2)}
 </div>
 
 <script>
+// ---- 标签页切换 ----
+document.querySelectorAll('.tab').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
+    document.querySelectorAll('.tab-pane').forEach(x => x.classList.remove('active'));
+    btn.classList.add('active');
+    const pane = document.querySelector('.tab-pane[data-pane="' + btn.dataset.tab + '"]');
+    if(pane) pane.classList.add('active');
+  });
+});
+
 // ---- 平台筛选 ----
 function filterPlatform(){
   const v = document.getElementById('platformSelect').value;
@@ -413,7 +491,7 @@ bindCardSearch('search-s1','dl-s1','tr[data-platform]','td:nth-child(3) a');
 bindCardSearch('search-s2','dl-s2','tr[data-platform]','td:first-child');
 bindCardSearch('search-s4','dl-s4','tr[data-platform]','td:first-child');
 bindCardSearch('search-s5','dl-s5','tr[data-platform]','td:nth-child(3)');
-bindCardSearch('search-s6','dl-s6','tbody tr:not(:first-child):not(.no-match)','td:first-child code');
+bindCardSearch('search-s6','dl-s6','tbody tr:not(.no-match)','td:first-child code');
 // ③ 贡献者提交搜索(动态条目)
 function rebuildS3Datalist(){
   const dl = document.getElementById('dl-s3'); if(!dl) return;
@@ -711,7 +789,7 @@ async function openDiff(commitId){
 }
 function closeDiff(){ document.getElementById('diffOverlay').classList.remove('show'); }
 
-// ---- 贡献者提交弹窗 ----
+// ---- 贡献者提交弹窗(卡片版,弹窗用) ----
 let contribState = { email: null, name: null, offset: 0, limit: 20, total: 0 };
 function openContributor(email, name){
   contribState = { email: email, name: name, offset: 0, limit: 20, total: 0 };
@@ -776,6 +854,25 @@ function makeContribItem(it){
     + '</div>';
   return div;
 }
+// ③ 内联表格行版(修复旧 bug: load-more 按钮选中器误匹配行内按钮)
+function makeContribRow(it){
+  const tr = document.createElement('tr');
+  tr.className = 'contrib-item';
+  const date = (it.committed_date || '').slice(0,16).replace('T',' ');
+  const adds = it.additions==null ? '-' : it.additions;
+  const dels = it.deletions==null ? '-' : it.deletions;
+  const files = it.files_changed==null ? '-' : it.files_changed;
+  tr.innerHTML =
+    '<td class="muted">' + date + '</td>'
+    + '<td class="muted">' + escapeHtml(it.project_name || '-') + '</td>'
+    + '<td><div class="msg ci-title">' + escapeHtml(it.title || '(无标题)') + '</div></td>'
+    + '<td><span class="add">+' + adds + '</span> <span class="del">-' + dels + '</span> <span class="muted">' + files + ' 文件</span></td>'
+    + '<td class="btn-row">'
+    + '<button class="btn" onclick="openDiff(\'' + it.id + '\')"><svg class="ic"><use href="#i-file"/></use></svg>详情</button> '
+    + '<button class="btn ai" onclick="reviewCommit(\'' + it.id + '\',\'' + escapeHtml((it.title||'').slice(0,40)).replace(/'/g,'\\\\\'') + '\')"><svg class="ic"><use href="#i-spark"/></use></svg>审阅</button>'
+    + '</td>';
+  return tr;
+}
 
 renderHistory();
 
@@ -813,12 +910,17 @@ async function loadContribCommitsInline(){
     const d = await r.json();
     if(d.error) throw new Error(d.error);
     if(!d.items.length){ contribInline.innerHTML = '<div class="empty">近 30 天无提交</div>'; return; }
-    contribInline.innerHTML = '<div class="muted" style="margin-bottom:8px">'+escapeHtml(name)+' · 共 '+d.total+' 条</div>';
-    d.items.forEach(it => contribInline.appendChild(makeContribItem(it)));
+    contribInline.innerHTML = '<div class="muted" style="margin:0 0 10px">'+escapeHtml(name)+' · 共 '+d.total+' 条</div>'
+      + '<div class="contrib-table-wrap"><table><thead><tr><th>时间</th><th>项目</th><th>提交</th><th>变更</th><th>操作</th></tr></thead><tbody id="contribTbody"></tbody></table></div>';
+    const tbody = document.getElementById('contribTbody');
+    d.items.forEach(it => tbody.appendChild(makeContribRow(it)));
     rebuildS3Datalist();
     if(contribOffset + d.items.length < d.total){
       const btn = document.createElement('button');
+      btn.id = 'contribMoreInline';
       btn.className = 'btn';
+      btn.style.display = 'block';
+      btn.style.margin = '12px auto';
       btn.textContent = '加载更多(' + (d.total - contribOffset - d.items.length) + ' 条)';
       btn.onclick = () => { contribOffset += contribLimit; loadContribCommitsInline_append(); };
       contribInline.appendChild(btn);
@@ -827,24 +929,29 @@ async function loadContribCommitsInline(){
 }
 async function loadContribCommitsInline_append(){
   const email = contribSelect.value;
-  const btn = contribInline.querySelector('button.btn');
-  if(btn) btn.disabled = true;
+  const more = document.getElementById('contribMoreInline');
+  if(more) more.disabled = true;
   try{
     const url = '/api/contributors/commits?email=' + encodeURIComponent(email)
       + '&limit=' + contribLimit + '&offset=' + contribOffset + '&days=30';
     const r = await fetch(url);
     const d = await r.json();
-    if(btn) btn.remove();
-    d.items.forEach(it => contribInline.appendChild(makeContribItem(it)));
+    if(more) more.remove();
+    const tbody = document.getElementById('contribTbody');
+    d.items.forEach(it => tbody.appendChild(makeContribRow(it)));
     rebuildS3Datalist();
     if(contribOffset + d.items.length < d.total){
       const nb = document.createElement('button');
+      nb.id = 'contribMoreInline';
       nb.className = 'btn';
+      nb.style.display = 'block';
+      nb.style.margin = '12px auto';
       nb.textContent = '加载更多(' + (d.total - contribOffset - d.items.length) + ' 条)';
       nb.onclick = () => { contribOffset += contribLimit; loadContribCommitsInline_append(); };
       contribInline.appendChild(nb);
     }
-  }catch(e){ if(btn) btn.disabled = false; }
+
+  }catch(e){ if(more) more.disabled = false; }
 }
 loadContributors();
 
