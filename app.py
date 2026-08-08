@@ -1034,23 +1034,50 @@ def dashboard():
                LEFT JOIN commits c ON d.commit_id = c.id
                ORDER BY COALESCE(c.committed_date, d.fetched_at) DESC
                LIMIT 50""").fetchall()
-        all_langs = c.execute(
-            "SELECT extensions_json FROM code_summary").fetchall()
-    lang_summary = {}
-    for row in all_langs:
-        if row["extensions_json"]:
-            try:
-                langs = json.loads(row["extensions_json"])
-            except Exception:
-                continue
-            for ext, cnt in langs.items():
-                lang_summary[ext] = lang_summary.get(ext, 0) + cnt
-    lang_sorted = sorted(lang_summary.items(), key=lambda x: -x[1])
+        # 按平台聚合图表/统计数据: '' = 全部, 其余为各 provider 平台
+        platforms = [""] + [p.platform for p in PROVIDERS]
+        stats_by_platform = {}
+        for plat in platforms:
+            pf = "AND platform=?" if plat else ""
+            pp = (plat,) if plat else ()
+            ch = c.execute(
+                "SELECT date(committed_date) d, COUNT(*) n FROM commits "
+                "WHERE committed_date IS NOT NULL "
+                "AND date(committed_date) >= date('now','-39 days') "
+                + pf + " GROUP BY date(committed_date) ORDER BY d", pp).fetchall()
+            lrows = c.execute(
+                "SELECT extensions_json FROM code_summary "
+                "WHERE extensions_json IS NOT NULL " + pf, pp).fetchall()
+            lsum = {}
+            for row in lrows:
+                try:
+                    d = json.loads(row["extensions_json"])
+                except Exception:
+                    continue
+                for ext, cnt in d.items():
+                    lsum[ext] = lsum.get(ext, 0) + cnt
+            lsorted = sorted(lsum.items(), key=lambda x: -x[1])
+            wpf = "WHERE platform=?" if plat else ""
+            counts = {
+                "projects": c.execute("SELECT COUNT(*) FROM projects " + wpf, pp).fetchone()[0],
+                "scanned": c.execute("SELECT COUNT(*) FROM code_summary " + wpf, pp).fetchone()[0],
+                "diffs": c.execute("SELECT COUNT(*) FROM commit_diffs " + wpf, pp).fetchone()[0],
+                "top_cnt": c.execute(
+                    "SELECT MAX(cnt) FROM (SELECT COUNT(*) cnt FROM commits "
+                    "WHERE author_email IS NOT NULL " + pf + " GROUP BY author_email)", pp).fetchone()[0] or 0,
+                "lang_count": len(lsorted),
+            }
+            stats_by_platform[plat] = {
+                "commit_history": [[r["d"], r["n"]] for r in ch],
+                "langs": lsorted,
+                "counts": counts,
+            }
+    lang_summary = stats_by_platform[""]["langs"]
     return render_template(
         "dashboard.html", providers=PROVIDERS, poll=POLL_MINUTES,
         pushes=pushes, projects=projects, top=top,
-        summaries=summaries, diffs=diffs, lang_summary=lang_sorted,
-        ai_models=AI_MODELS)
+        summaries=summaries, diffs=diffs, lang_summary=lang_summary,
+        stats_by_platform=stats_by_platform, ai_models=AI_MODELS)
 
 
 @app.route("/health")

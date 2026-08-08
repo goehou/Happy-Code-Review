@@ -11,31 +11,37 @@
   --text:#E2E8F0;--muted:#94A3B8;
   --accent:#6366F1;--accent2:#818CF8;--accent-cta:#F59E0B;--accent-cta2:#FBBF24;
   --green:#34D399;--red:#F87171;--yellow:#FBBF24;--blue:#60A5FA;
-  --glass:rgba(15,23,42,.78);--shadow:0 8px 32px rgba(2,6,23,.5);--radius:12px;
+  --glass:var(--bg);--shadow:0 4px 20px rgba(2,6,23,.35);--radius:0;
 }
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
 body{background:var(--bg);color:var(--text);font:14px/1.65 'Fira Sans',-apple-system,'Segoe UI',Roboto,'Microsoft YaHei',sans-serif;margin:0;position:relative}
-body::before{content:'';position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(60vw 60vw at 12% -8%,rgba(99,102,241,.16),transparent 60%),radial-gradient(50vw 50vw at 95% 6%,rgba(245,158,11,.10),transparent 60%),radial-gradient(70vw 70vw at 50% 120%,rgba(52,211,153,.08),transparent 60%)}
 a{color:var(--accent2);text-decoration:none;transition:color .15s}
 a:hover{text-decoration:underline;color:var(--blue)}
 code{background:#1a2438;padding:2px 7px;border-radius:5px;font-family:'Fira Code',ui-monospace,Consolas,monospace;font-size:12px;color:var(--accent2);border:1px solid var(--border-soft)}
 :focus-visible{outline:2px solid var(--accent2);outline-offset:2px;border-radius:5px}
-header{background:linear-gradient(135deg,#312E81 0%,#4F46E5 55%,#6366F1 100%);color:#fff;padding:26px 30px;position:relative;overflow:hidden;box-shadow:0 4px 24px rgba(49,46,129,.45);border-bottom:1px solid rgba(255,255,255,.08)}
-header::after{content:'';position:absolute;inset:0;pointer-events:none;background:radial-gradient(40vw 30vw at 85% 0%,rgba(251,191,36,.22),transparent 60%)}
-header h1{margin:0 0 4px;font-size:22px;font-weight:600;display:flex;align-items:center;gap:10px;position:relative}
-header h1 svg{width:22px;height:22px;color:#fbbf24}
-header .sub{opacity:.92;font-size:13px;position:relative}
-nav{position:sticky;top:0;z-index:50;background:var(--glass);backdrop-filter:blur(14px) saturate(140%);border-bottom:1px solid var(--border-soft);padding:10px 30px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-.tab{background:transparent;border:1px solid transparent;color:var(--muted);padding:7px 14px;border-radius:8px;font:13px/1 'Fira Sans',inherit;font-weight:500;cursor:pointer;transition:all .18s;white-space:nowrap}
+header{display:flex;align-items:center;gap:16px;flex-wrap:wrap;background:var(--bg);border-bottom:1px solid var(--border-soft);padding:14px 30px;position:sticky;top:0;z-index:60}
+header .brand{display:flex;align-items:center;gap:11px;user-select:none}
+header .logo{width:34px;height:34px;display:flex;align-items:center;justify-content:center;background:var(--accent2);flex-shrink:0}
+header .logo svg{width:19px;height:19px;color:#0B1220}
+header h1{margin:0;font-size:18px;font-weight:600;letter-spacing:.2px}
+header h1 .zap{color:var(--accent-cta2)}
+header .sub{color:var(--muted);font-size:12px;margin-top:1px}
+.header-stats{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto;align-items:center}
+.hstat{display:flex;flex-direction:column;background:var(--card);border:1px solid var(--border-soft);padding:5px 12px;min-width:66px}
+.hstat b{font-family:'Fira Code',monospace;font-size:16px;color:var(--accent2);line-height:1.2}
+.hstat span{font-size:10px;color:var(--muted)}
+@media(max-width:720px){header{padding:12px 14px}.header-stats{display:none}}
+nav{position:sticky;top:0;z-index:50;background:var(--bg);border-bottom:1px solid var(--border-soft);padding:10px 30px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.tab{background:transparent;border:1px solid transparent;color:var(--muted);padding:7px 14px;font:13px/1 'Fira Sans',inherit;font-weight:500;cursor:pointer;transition:all .18s;white-space:nowrap}
 .tab:hover{background:rgba(99,102,241,.14);color:var(--text)}
-.tab.active{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;border-color:transparent;box-shadow:0 4px 14px rgba(99,102,241,.4)}
+.tab.active{background:var(--accent);color:#fff;border-color:transparent}
 .nav-right{margin-left:auto;display:flex;gap:8px;align-items:center}
 main{max-width:1280px;margin:0 auto;padding:22px 16px 120px}
 .tab-pane{display:none;animation:fade .2s ease-out}
 .tab-pane.active{display:block}
-.card{background:linear-gradient(180deg,var(--card),#1a2438);border:1px solid var(--border-soft);border-radius:var(--radius);margin:18px 0;overflow:hidden;transition:border-color .2s,box-shadow .2s,transform .2s;box-shadow:0 1px 0 rgba(255,255,255,.02) inset}
-.card:hover{border-color:var(--accent);box-shadow:0 12px 36px rgba(2,6,23,.5),0 0 0 1px rgba(99,102,241,.25);transform:translateY(-1px)}
+.card{background:var(--card);border:1px solid var(--border-soft);border-radius:var(--radius);margin:18px 0;overflow:hidden;transition:border-color .2s,box-shadow .2s;box-shadow:var(--shadow)}
+.card:hover{border-color:var(--accent);box-shadow:0 6px 20px rgba(2,6,23,.45)}
 .card-head{padding:14px 18px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:12px;user-select:none;transition:background .18s}
 .card-head:hover{background:rgba(99,102,241,.06)}
 .card-head h2{margin:0;font-size:15px;font-weight:600;border:none;padding:0;display:flex;align-items:center;gap:8px;color:var(--text)}
@@ -51,8 +57,8 @@ main{max-width:1280px;margin:0 auto;padding:22px 16px 120px}
 /* 搜索输入框 — 带图标,定宽,可缩 */
 .search-wrap{position:relative;flex:1;min-width:160px;max-width:320px}
 .search-wrap > svg{position:absolute;left:10px;top:50%;transform:translateY(-50%);width:14px;height:14px;color:var(--muted);pointer-events:none}
-.search-input{width:100%;background:var(--card2);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:7px 12px 7px 30px;font:13px 'Fira Sans',inherit;transition:border-color .15s,box-shadow .15s}
-.search-input:focus{outline:none;border-color:var(--accent2);box-shadow:0 0 0 3px rgba(99,102,241,.15)}
+.search-input{width:100%;background:var(--card2);border:1px solid var(--border);color:var(--text);padding:7px 12px 7px 30px;font:13px 'Fira Sans',inherit;transition:border-color .15s}
+.search-input:focus{outline:none;border-color:var(--accent2)}
 .search-input::placeholder{color:var(--muted)}
 .card.collapsed .head-tools{display:none}
 table{width:100%;border-collapse:collapse;font-size:13px}
@@ -62,36 +68,79 @@ tr:hover td{background:rgba(99,102,241,.06)}
 .muted{color:var(--muted);font-size:12px}
 .msg{font-family:'Fira Code',ui-monospace,Consolas,monospace;font-size:12px;white-space:pre-wrap;word-break:break-word}
 .add{color:var(--green)} .del{color:var(--red)} .mod{color:var(--yellow)}
-.badge{display:inline-block;padding:1px 7px;border-radius:10px;font-size:11px;font-weight:600}
+.badge{display:inline-block;padding:1px 7px;font-size:11px;font-weight:600}
 .badge.green{background:rgba(52,211,153,.15);color:var(--green)}
 .badge.red{background:rgba(248,113,113,.15);color:var(--red)}
-.btn{display:inline-flex;align-items:center;gap:5px;padding:6px 12px;border-radius:8px;border:1px solid var(--border);background:var(--card2);color:var(--text);font-size:12px;font-family:inherit;cursor:pointer;white-space:nowrap;transition:all .18s}
+.btn{display:inline-flex;align-items:center;gap:5px;padding:6px 12px;border:1px solid var(--border);background:var(--card2);color:var(--text);font-size:12px;font-family:inherit;cursor:pointer;white-space:nowrap;transition:all .18s}
 .btn:hover{border-color:var(--accent2);color:var(--accent2);background:rgba(99,102,241,.1)}
 .btn svg{width:14px;height:14px}
 .btn.ai{border-color:rgba(245,158,11,.5);color:var(--accent-cta2)}
 .btn.ai:hover{background:rgba(245,158,11,.12);color:var(--accent-cta2);border-color:var(--accent-cta2)}
 .btn-row{white-space:nowrap}
 .stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:18px 0}
-.stat{display:flex;flex-direction:column;background:linear-gradient(180deg,var(--card),#19233a);border:1px solid var(--border-soft);border-radius:10px;padding:12px 16px;transition:transform .18s,border-color .18s,box-shadow .18s;min-width:84px}
-.stat:hover{transform:translateY(-2px);border-color:var(--accent);box-shadow:0 6px 18px rgba(99,102,241,.22)}
+.stat{display:flex;flex-direction:column;background:var(--card);border:1px solid var(--border-soft);padding:12px 16px;transition:border-color .18s;min-width:84px}
+.stat:hover{border-color:var(--accent)}
 .stat b{font-size:22px;color:var(--accent2);display:block;font-family:'Fira Code',monospace;line-height:1.2}
 .stat span{font-size:11px;color:var(--muted);margin-top:2px}
 .clickable{cursor:pointer}
+/* 图表 */
+.chart-row{display:grid;grid-template-columns:1.6fr 1fr;gap:18px;align-items:start}
+@media(max-width:900px){.chart-row{grid-template-columns:1fr}}
+.chart-box{padding:14px 18px 10px;height:320px;display:flex;flex-direction:column;justify-content:center}
+.chart-box h3{margin:0 0 12px;font-size:14px;font-weight:600;color:var(--text)}
+.chart-box h3 small{color:var(--muted);font-weight:400;margin-left:6px;font-size:11px}
+.chart-box svg{display:block}
+.bar-chart{width:100%;height:250px}
+.bar-chart rect{fill:var(--accent);transition:opacity .18s,filter .18s}
+.bar-chart.hov rect{opacity:.32}
+.bar-chart.hov rect.active{opacity:1;filter:brightness(1.3)}
+.bar-chart text{fill:var(--muted);font-size:10px;font-family:'Fira Code',monospace}
+.bar-chart .axisline{stroke:var(--border-soft)}
+.bar-chart polyline.line{fill:none;stroke:var(--accent2);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.bar-chart circle.dot{fill:var(--accent2);stroke:var(--bg);stroke-width:1.5;pointer-events:none;transition:r .15s,opacity .18s}
+.bar-chart polyline.line,.bar-chart circle.dot{transition:opacity .18s,transform .18s}
+.bar-chart .dot-hit{fill:transparent;cursor:pointer}
+.bar-chart.hov polyline.line{opacity:.35}
+.bar-chart.hov .dot-grp{opacity:.35}
+.bar-chart.hov .dot-grp.active{opacity:1}
+.bar-chart.hov .dot-grp.active circle.dot{stroke-width:2}
+/* 图表切换控件 */
+.chart-toggle{display:inline-flex;border:1px solid var(--border-soft);background:var(--card2);overflow:hidden}
+.chart-toggle button{background:transparent;border:none;color:var(--muted);padding:4px 10px;font:11px 'Fira Sans',inherit;cursor:pointer;transition:all .15s;display:inline-flex;align-items:center;gap:4px}
+.chart-toggle button:hover{color:var(--text)}
+.chart-toggle button.active{background:var(--accent);color:#fff}
+.chart-toggle button svg{width:12px;height:12px}
+.chart-title{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.donut-seg{stroke:var(--bg);stroke-width:2;transition:opacity .18s,transform .18s,filter .18s;transform-box:view-box}
+.donut-wrap svg.hov .donut-seg{opacity:.38}
+.donut-wrap svg.hov .donut-seg.active{opacity:1;transform:scale(1.07);filter:brightness(1.18)}
+.donut-legend{display:flex;flex-direction:column;gap:7px;margin-top:4px}
+.donut-legend .li{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
+.donut-legend .sw{width:10px;height:10px;flex-shrink:0}
+.donut-legend .n{margin-left:auto;font-family:'Fira Code',monospace;color:var(--accent2)}
+.donut-legend .pct{margin-left:8px;font-family:'Fira Code',monospace}
+.donut-wrap{display:flex;flex-direction:column;align-items:center}
+.donut-center{fill:var(--bg)}
+.chart-tip{position:fixed;z-index:300;pointer-events:none;background:var(--card);border:1px solid var(--border);border-left:3px solid var(--accent2);color:var(--text);padding:7px 12px;opacity:0;transition:opacity .1s;white-space:nowrap;box-shadow:0 6px 20px rgba(2,6,23,.5)}
+.chart-tip .t-label{color:var(--muted);font-size:11px;font-family:'Fira Code',ui-monospace,Consolas,monospace;display:flex;align-items:center;gap:6px}
+.chart-tip .t-val{font-size:14px;font-weight:600;margin-top:2px}
+.chart-tip .dot{display:inline-block;width:8px;height:8px;flex-shrink:0}
+.chart-tip b{color:var(--accent2)}
 .ic{width:1em;height:1em;display:inline-block;vertical-align:-0.125em;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 /* 数据条 — 语言/活跃度共用 */
 .bar-wrap{display:flex;align-items:center;gap:10px;min-width:160px}
-.bar{flex:1;height:8px;background:var(--card2);border-radius:4px;overflow:hidden;min-width:100px}
-.bar-fill{height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));border-radius:4px;transition:width .4s ease}
+.bar{flex:1;height:8px;background:var(--card2);overflow:hidden;min-width:100px}
+.bar-fill{height:100%;background:var(--accent);transition:width .4s ease}
 .bar-pct{font-size:11px;color:var(--muted);font-family:'Fira Code',monospace;min-width:38px;text-align:right}
-.contrib-table-wrap{overflow-x:auto;border:1px solid var(--border-soft);border-radius:10px}
+.contrib-table-wrap{overflow-x:auto;border:1px solid var(--border-soft)}
 .accent-num{color:var(--accent2);font-family:'Fira Code',monospace;font-size:15px}
 /* diff modal */
-.overlay{position:fixed;inset:0;background:rgba(2,6,23,.72);backdrop-filter:blur(4px);z-index:200;display:none;align-items:center;justify-content:center;padding:24px}
+.overlay{position:fixed;inset:0;background:rgba(2,6,23,.72);z-index:200;display:none;align-items:center;justify-content:center;padding:24px}
 .overlay.show{display:flex}
-.modal{background:var(--card);border:1px solid var(--border);border-radius:16px;max-width:1000px;width:100%;max-height:88vh;display:flex;flex-direction:column;box-shadow:var(--shadow)}
+.modal{background:var(--card);border:1px solid var(--border);max-width:1000px;width:100%;max-height:88vh;display:flex;flex-direction:column;box-shadow:var(--shadow)}
 .modal-head{padding:14px 18px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center}
 .modal-body{overflow:auto;padding:12px 18px;flex:1}
-.diff-file{margin:10px 0;border:1px solid var(--border-soft);border-radius:10px;overflow:hidden}
+.diff-file{margin:10px 0;border:1px solid var(--border-soft);overflow:hidden}
 .diff-file-head{background:#1a2438;padding:8px 12px;font-family:'Fira Code',monospace;font-size:12px;display:flex;justify-content:space-between}
 .diff-pre{margin:0;padding:10px 0;overflow-x:auto;font:12px/1.6 'Fira Code',ui-monospace,Consolas,monospace;background:#0b1220}
 .diff-pre .line{display:block;padding:0 12px;white-space:pre}
@@ -99,10 +148,10 @@ tr:hover td{background:rgba(99,102,241,.06)}
 .diff-pre .line.del{background:rgba(248,113,113,.1);color:#FCA5A5}
 .diff-pre .line.hk{color:var(--accent2)}
 /* AI 面板 */
-.ai-fab{position:fixed;right:24px;bottom:24px;z-index:150;width:56px;height:56px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--accent2));border:none;color:#fff;cursor:pointer;box-shadow:0 8px 28px rgba(99,102,241,.55);display:flex;align-items:center;justify-content:center;transition:transform .2s,box-shadow .2s}
-.ai-fab:hover{transform:scale(1.08);box-shadow:0 10px 32px rgba(99,102,241,.7)}
+.ai-fab{position:fixed;right:24px;bottom:24px;z-index:150;width:56px;height:56px;border-radius:50%;background:var(--accent);border:none;color:#fff;cursor:pointer;box-shadow:0 6px 20px rgba(2,6,23,.45);display:flex;align-items:center;justify-content:center;transition:transform .2s}
+.ai-fab:hover{transform:scale(1.05)}
 .ai-fab svg{width:26px;height:26px}
-.ai-panel{position:fixed;right:24px;bottom:24px;z-index:160;width:420px;max-width:calc(100vw - 32px);height:560px;max-height:calc(100vh - 48px);background:var(--glass);backdrop-filter:blur(18px) saturate(140%);border:1px solid var(--border);border-radius:16px;display:none;flex-direction:column;box-shadow:var(--shadow)}
+.ai-panel{position:fixed;right:24px;bottom:24px;z-index:160;width:420px;max-width:calc(100vw - 32px);height:560px;max-height:calc(100vh - 48px);background:var(--bg);border:1px solid var(--border);display:none;flex-direction:column;box-shadow:var(--shadow)}
 .ai-panel.show{display:flex;animation:pop .18s ease-out}
 @keyframes pop{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:none}}
 .ai-panel-head{padding:12px 14px;border-bottom:1px solid var(--border-soft);display:flex;align-items:center;gap:8px}
@@ -123,7 +172,7 @@ tr:hover td{background:rgba(99,102,241,.06)}
 .sess-actions{display:flex;gap:6px;justify-content:flex-end;align-items:center}
 .ai-msg{max-width:88%;padding:8px 12px;border-radius:12px;font-size:13px;word-break:break-word;white-space:normal;animation:fade .2s ease-out}
 @keyframes fade{from{opacity:0}to{opacity:1}}
-.ai-msg.user{align-self:flex-end;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff}
+.ai-msg.user{align-self:flex-end;background:var(--accent);color:#fff}
 .ai-msg.assistant{align-self:flex-start;background:var(--card2);border:1px solid var(--border-soft)}
 .ai-msg.assistant pre{background:#0b1220;padding:8px;border-radius:6px;overflow-x:auto;margin:6px 0;font:12px/1.5 monospace;white-space:pre}
 .ai-msg.assistant code{background:#1a2438}
@@ -133,12 +182,12 @@ tr:hover td{background:rgba(99,102,241,.06)}
 .ai-input{padding:10px 12px;border-top:1px solid var(--border-soft);display:flex;gap:8px}
 .ai-input textarea{flex:1;background:var(--card2);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:8px 10px;font:13px/1.4 'Fira Sans',inherit;resize:none;height:60px;transition:border-color .15s}
 .ai-input textarea:focus{outline:none;border-color:var(--accent2)}
-.ai-input button{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;border:none;border-radius:8px;padding:0 16px;cursor:pointer;font-size:13px;font-family:inherit;transition:filter .15s}
+.ai-input button{background:var(--accent);color:#fff;border:none;padding:0 16px;cursor:pointer;font-size:13px;font-family:inherit;transition:filter .15s}
 .ai-input button:hover{filter:brightness(1.1)}
 .ai-input button:disabled{opacity:.5;cursor:default}
 .ai-hint{padding:6px 14px;font-size:11px;color:var(--muted);border-top:1px solid var(--border-soft)}
 /* 贡献者提交弹窗 */
-.contrib-item{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border:1px solid var(--border-soft);border-radius:10px;margin:8px 0;background:var(--card2);transition:border-color .15s}
+.contrib-item{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border:1px solid var(--border-soft);margin:8px 0;background:var(--card2);transition:border-color .15s}
 .contrib-item:hover{border-color:var(--accent2)}
 .contrib-item .ci-top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap}
 .contrib-item .ci-title{font-family:'Fira Code',ui-monospace,Consolas,monospace;font-size:12px;word-break:break-word;flex:1;min-width:200px}
@@ -153,7 +202,7 @@ tr:hover td{background:rgba(99,102,241,.06)}
 nav select{background:var(--card2);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:5px 10px;font-size:13px;font-family:inherit;cursor:pointer;transition:border-color .15s}
 nav select:hover{border-color:var(--accent2)}
 nav select:focus{outline:none;border-color:var(--accent2)}
-.platform-badge{display:inline-block;font-size:10px;padding:2px 7px;border-radius:5px;margin-left:6px;text-transform:uppercase;font-weight:600;vertical-align:middle;letter-spacing:.3px}
+.platform-badge{display:inline-block;font-size:10px;padding:2px 7px;margin-left:6px;text-transform:uppercase;font-weight:600;vertical-align:middle;letter-spacing:.3px}
 .platform-badge.gitlab{background:#fc6d26;color:#fff}
 .platform-badge.github{background:#30363d;color:#fff}
 .platform-badge.gitee{background:#c71d23;color:#fff}
@@ -173,11 +222,23 @@ nav select:focus{outline:none;border-color:var(--accent2)}
 <symbol id="i-list" viewBox="0 0 24 24"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></symbol>
 <symbol id="i-refresh" viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></symbol>
 <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></symbol>
+<symbol id="i-bar" viewBox="0 0 24 24"><rect x="3" y="12" width="4" height="9"/><rect x="10" y="5" width="4" height="16"/><rect x="17" y="9" width="4" height="12"/></symbol>
+<symbol id="i-line" viewBox="0 0 24 24"><polyline points="3 17 9 11 13 15 21 6"/><circle cx="9" cy="11" r="1.5"/><circle cx="13" cy="15" r="1.5"/><circle cx="21" cy="6" r="1.5"/></symbol>
 </defs></svg>
 
 <header>
-  <h1><svg class="ic"><use href="#i-activity"/></use></svg> Happy Code Review</h1>
-  <div class="sub">共 {{ projects|length }} 个项目 · {{ diffs|length }} 条提交扫描</div>
+  <div class="brand">
+    <div class="logo"><svg class="ic"><use href="#i-activity"/></use></svg></div>
+    <div>
+      <h1>Happy Code <span class="zap">Review</span></h1>
+      <div class="sub">多平台提交监控 · AI 代码审阅</div>
+    </div>
+  </div>
+  <div class="header-stats">
+    <div class="hstat"><b>{{ projects|length }}</b><span>项目</span></div>
+    <div class="hstat"><b>{{ diffs|length }}</b><span>提交扫描</span></div>
+    <div class="hstat"><b>{{ top[0].cnt if top else 0 }}</b><span>最高日提交</span></div>
+  </div>
 </header>
 <nav>
   <button class="tab active" data-tab="overview">📊 概览</button>
@@ -198,11 +259,28 @@ nav select:focus{outline:none;border-color:var(--accent2)}
 <!-- ============ 概览 ============ -->
 <section class="tab-pane active" data-pane="overview">
   <div class="stat-grid">
-    <div class="stat"><b>{{ projects|length }}</b><span>项目</span></div>
-    <div class="stat"><b>{{ summaries|length }}</b><span>已扫描</span></div>
-    <div class="stat"><b>{{ diffs|length }}</b><span>提交 diff</span></div>
-    <div class="stat"><b>{{ top[0].cnt if top else 0 }}</b><span>最活跃提交</span></div>
-    <div class="stat"><b>{{ lang_summary|length }}</b><span>语言种类</span></div>
+    <div class="stat"><b id="stat-projects">{{ stats_by_platform[""]["counts"]["projects"] }}</b><span>项目</span></div>
+    <div class="stat"><b id="stat-scanned">{{ stats_by_platform[""]["counts"]["scanned"] }}</b><span>已扫描</span></div>
+    <div class="stat"><b id="stat-diffs">{{ stats_by_platform[""]["counts"]["diffs"] }}</b><span>提交 diff</span></div>
+    <div class="stat"><b id="stat-top">{{ stats_by_platform[""]["counts"]["top_cnt"] }}</b><span>最活跃提交</span></div>
+    <div class="stat"><b id="stat-lang">{{ stats_by_platform[""]["counts"]["lang_count"] }}</b><span>语言种类</span></div>
+  </div>
+
+  <div class="chart-row">
+    <!-- 近 40 天提交活动 -->
+    <div class="card" id="chart-activity">
+      <div class="card-head" onclick="toggleCard(this)"><h2>📈 提交趋势(近 40 天)</h2><span class="chev">▼</span></div>
+      <div class="card-body"><div class="chart-box"><div class="chart-title"><h3>每日提交数<small id="actTotal"></small></h3><div class="chart-toggle" role="group" aria-label="图表类型">
+        <button id="tgBar" type="button" class="active" onclick="setChartType('bar')" title="柱状图"><svg class="ic"><use href="#i-bar"/></use></button>
+        <button id="tgLine" type="button" onclick="setChartType('line')" title="折线图"><svg class="ic"><use href="#i-line"/></use></button>
+      </div></div><div id="activityChart"></div></div></div></div>
+    <!-- 语言占比环形图 -->
+    <div class="card" id="chart-lang">
+      <div class="card-head" onclick="toggleCard(this)"><h2>🎨 语言分布</h2><span class="chev">▼</span></div>
+      <div class="card-body"><div class="chart-box">
+        <div class="donut-wrap"><div id="langDonut"></div><div class="donut-legend" id="langLegend"></div></div>
+      </div></div>
+    </div>
   </div>
 
   <!-- 🏆 最活跃贡献者 (新表,复用后端已传的 top 数据) -->
@@ -449,6 +527,17 @@ document.querySelectorAll('.tab').forEach(btn => {
 // ---- 平台筛选 ----
 function filterPlatform(){
   const v = document.getElementById('platformSelect').value;
+  currentPlatform = v || '';
+  // 统计数字随平台变化(不合并多平台)
+  const counts = curStats().counts;
+  document.getElementById('stat-projects').textContent = counts.projects;
+  document.getElementById('stat-scanned').textContent = counts.scanned;
+  document.getElementById('stat-diffs').textContent = counts.diffs;
+  document.getElementById('stat-top').textContent = counts.top_cnt;
+  document.getElementById('stat-lang').textContent = counts.lang_count;
+  // 图表随平台重绘
+  renderActivityChart();
+  renderLangDonut();
   // ① ② ④ ⑤ 四张表的数据行 (有 data-platform 的 tr) 按平台显隐
   document.querySelectorAll('tr[data-platform]').forEach(tr => {
     tr.style.display = (!v || tr.dataset.platform === v) ? '' : 'none';
@@ -516,7 +605,128 @@ if(s3input){
     if(nm) nm.style.display = (vis===0 && items.length) ? '' : 'none';
   });
 }
-filterPlatform(); // 首次加载按默认平台过滤并触发各搜索初始化
+// ---- 图表 / 平台统计 ----
+const PLATFORM_STATS = {{ stats_by_platform | tojson }};
+let currentPlatform = '';  // '' = 全部
+function curStats(){ return PLATFORM_STATS[currentPlatform] || PLATFORM_STATS['']; }
+
+let tipEl = null;
+function getTip(){
+  if(!tipEl){ tipEl = document.createElement('div'); tipEl.className = 'chart-tip'; document.body.appendChild(tipEl); }
+  return tipEl;
+}
+function showTip(e, html){
+  const t = getTip();
+  t.innerHTML = html;
+  t.style.opacity = '1';
+  t.style.left = Math.min(e.clientX + 12, window.innerWidth - 160) + 'px';
+  t.style.top = (e.clientY - 34) + 'px';
+}
+function hideTip(){ if(tipEl) tipEl.style.opacity = '0'; }
+
+let actChartType = localStorage.getItem('act_chart_type') || 'bar';
+function setChartType(t){
+  actChartType = t;
+  localStorage.setItem('act_chart_type', t);
+  document.getElementById('tgBar').classList.toggle('active', t==='bar');
+  document.getElementById('tgLine').classList.toggle('active', t==='line');
+  renderActivityChart();
+}
+
+function renderActivityChart(){
+  const box = document.getElementById('activityChart');
+  if(!box) return;
+  const hist = curStats().commit_history.map(r=>r[0]);
+  const cnt = curStats().commit_history.map(r=>r[1]);
+  const total = cnt.reduce((a,b)=>a+b,0);
+  document.getElementById('actTotal').textContent = '· 共 ' + total + ' 次提交';
+  if(!hist.length){ box.innerHTML = '<div class="empty">暂无提交数据</div>'; return; }
+  const W = 720, H = 210, padL = 34, padB = 22, padT = 8;
+  const max = Math.max(...cnt, 1);
+  const iw = W - padL - 8, ih = H - padT - padB;
+  const n = cnt.length, bw = iw / n;
+  // 同步按钮高亮(切平台重绘时保持)
+  document.getElementById('tgBar').classList.toggle('active', actChartType==='bar');
+  document.getElementById('tgLine').classList.toggle('active', actChartType==='line');
+  let svg = '<svg viewBox="0 0 '+W+' '+H+'" class="bar-chart">';
+  // gridlines + y labels
+  for(let g=0; g<=3; g++){
+    const y = padT + ih*(1 - g/3);
+    svg += '<line class="axisline" x1="'+padL+'" y1="'+y+'" x2="'+(W-8)+'" y2="'+y+'"/>';
+    svg += '<text x="'+padL+'" y="'+y+'" text-anchor="end" dy="3">'+Math.round(max*g/3)+'</text>';
+  }
+  if(actChartType === 'line'){
+    // 折线: 点位置在每格中心
+    const pts = cnt.map((v,i)=>[padL + i*bw + bw/2, padT + ih - v/max*ih]);
+    svg += '<polyline class="line" points="'+pts.map(p=>p[0]+','+p[1]).join(' ')+'"/>';
+    pts.forEach((p,i)=>{
+      svg += '<g class="dot-grp" data-i="'+i+'"><circle class="dot-hit" cx="'+p[0]+'" cy="'+p[1]+'" r="11"/><circle class="dot" cx="'+p[0]+'" cy="'+p[1]+'" r="3.2"/><title>'+hist[i]+': '+cnt[i]+' 次</title></g>';
+    });
+  } else {
+    // 柱状图
+    cnt.forEach((v,i)=>{
+      const h = v/max*ih;
+      const x = padL + i*bw + bw*0.22, w = Math.max(bw*0.56, 2);
+      svg += '<rect data-i="'+i+'" x="'+x+'" y="'+(padT+ih-h)+'" width="'+w+'" height="'+Math.max(h,1)+'"><title>'+hist[i]+': '+v+' 次</title></rect>';
+    });
+  }
+  // x labels: first, middle, last date
+  const idx = [0, Math.floor((n-1)/2), n-1].filter((v,i,a)=>a.indexOf(v)===i);
+  idx.forEach(i=>{
+    svg += '<text x="'+(padL + i*bw + bw/2)+'" y="'+(H-6)+'" text-anchor="middle">'+hist[i].slice(5)+'</text>';
+  });
+  svg += '</svg>';
+  box.innerHTML = svg;
+  const svgEl = box.querySelector('svg');
+  box.querySelectorAll('[data-i]').forEach(el=>{
+    const i = +el.dataset.i;
+    const visDot = el.querySelector && el.querySelector('.dot');
+    el.onmouseenter = ()=>{ svgEl.classList.add('hov'); el.classList.add('active'); if(visDot) visDot.setAttribute('r','5'); };
+    el.onmousemove = (e)=>showTip(e, '<div class="t-label">'+hist[i]+'</div><div class="t-val">'+cnt[i]+' 次提交</div>');
+    el.onmouseleave = ()=>{ svgEl.classList.remove('hov'); el.classList.remove('active'); if(visDot) visDot.setAttribute('r','3.2'); hideTip(); };
+  });
+}
+
+function renderLangDonut(){
+  const box = document.getElementById('langDonut');
+  const leg = document.getElementById('langLegend');
+  if(!box) return;
+  const LANGS = curStats().langs.slice(0,8);
+  if(!LANGS.length){ box.innerHTML = '<div class="empty">暂无语言数据</div>'; leg.innerHTML=''; return; }
+  const total = LANGS.reduce((a,l)=>a+l[1],0);
+  const colors = ['#6366F1','#34D399','#F59E0B','#60A5FA','#F87171','#A78BFA','#F472B6','#2DD4BF'];
+  const R = 54, C = R + 8, cx = C, cy = C;
+  let svg = '<svg viewBox="0 0 '+(C*2)+' '+(C*2)+'" width="140" height="140">';
+  const cx2 = C, cy2 = C;
+  let ang = -90;
+  LANGS.forEach((l,i)=>{
+    const frac = l[1]/total;
+    const a1 = ang, a2 = ang + frac*360;
+    ang = a2;
+    const p1x = cx2 + R*Math.cos(a1*Math.PI/180), p1y = cy2 + R*Math.sin(a1*Math.PI/180);
+    const p2x = cx2 + R*Math.cos(a2*Math.PI/180), p2y = cy2 + R*Math.sin(a2*Math.PI/180);
+    const large = (a2-a1) > 180 ? 1 : 0;
+    svg += '<path class="donut-seg" data-i="'+i+'" style="transform-origin:'+cx2+'px '+cy2+'px" fill="'+colors[i%colors.length]+'" d="M '+cx2+' '+cy2+' L '+p1x+' '+p1y+' A '+R+' '+R+' 0 '+large+' 1 '+p2x+' '+p2y+' Z"><title>'+l[0]+': '+l[1]+' 文件 ('+Math.round(frac*100)+'%)</title></path>';
+  });
+  svg += '<circle class="donut-center" cx="'+cx2+'" cy="'+cy2+'" r="'+(R-22)+'"/><text x="'+cx2+'" y="'+cy2+'" text-anchor="middle" dy="5" font-size="11" fill="var(--text)">'+LANGS.length+'<tspan font-size="8" dy="10" x="'+cx2+'" fill="var(--muted)">语言</tspan></text>';
+  svg += '</svg>';
+  box.innerHTML = svg;
+  const svgEl = box.querySelector('svg');
+  box.querySelectorAll('.donut-seg').forEach(path=>{
+    const i = +path.dataset.i;
+    const l = LANGS[i];
+    path.onmouseenter = ()=>{ svgEl.classList.add('hov'); path.classList.add('active'); };
+    path.onmousemove = (e)=>showTip(e, '<div class="t-label"><span class="dot" style="background:'+colors[i%colors.length]+'"></span>'+l[0]+'</div><div class="t-val">'+l[1]+' 文件 · '+Math.round(l[1]/total*100)+'%</div>');
+    path.onmouseleave = ()=>{ svgEl.classList.remove('hov'); path.classList.remove('active'); hideTip(); };
+  });
+  const shown = LANGS.slice(0,6);
+  leg.innerHTML = shown.map((l,i)=>{
+    const pct = Math.round(l[1]/total*100);
+    return '<div class="li"><span class="sw" style="background:'+colors[i%colors.length]+'"></span>'+escapeHtml(l[0])+'<span class="n">'+l[1]+'</span><span class="pct">'+pct+'%</span></div>';
+  }).join('');
+}
+filterPlatform(); // 首次加载: 初始化平台筛选、统计与图表
+
 const AI_MODELS = {{ ai_models | tojson }};
 let sessions = loadSessions();
 let currentSessionId = localStorage.getItem('ai_current') || sessions[0] && sessions[0].id;
