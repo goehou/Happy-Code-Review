@@ -10,5 +10,6 @@ services:
       - .env
     volumes:
       - ./data:/app/data        # 持久化 SQLite
+      - ./providers.json:/app/providers.json:ro
     environment:
       - DB_PATH=/app/data/gitlab_monitor.db

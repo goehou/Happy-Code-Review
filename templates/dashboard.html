@@ -186,6 +186,19 @@ tr:hover td{background:rgba(99,102,241,.06)}
 .ai-input button:hover{filter:brightness(1.1)}
 .ai-input button:disabled{opacity:.5;cursor:default}
 .ai-hint{padding:6px 14px;font-size:11px;color:var(--muted);border-top:1px solid var(--border-soft)}
+/* AI 设置弹窗 */
+.ai-set-form{display:flex;flex-direction:column;gap:2px}
+.ai-set-form label{font-size:12px;color:var(--muted);margin-top:8px}
+.ai-set-form label:first-child{margin-top:0}
+.ai-set-form input,.ai-set-form select{background:var(--card2);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:8px 10px;font:13px/1.4 'Fira Sans',inherit;transition:border-color .15s}
+.ai-set-form input:focus,.ai-set-form select:focus{outline:none;border-color:var(--accent2)}
+.ai-set-hint{font-size:12px;min-height:16px;margin-top:8px}
+.ai-set-hint.ok{color:var(--accent2)}
+.ai-set-hint.err{color:var(--red)}
+.ai-set-actions{display:flex;gap:8px;margin-top:12px}
+.ai-set-actions .btn{flex:1;display:flex;align-items:center;justify-content:center;gap:6px}
+.ai-set-models{margin-top:10px;max-height:140px;overflow:auto}
+.ai-set-models .m{display:inline-block;background:var(--card2);border:1px solid var(--border-soft);border-radius:6px;padding:2px 8px;margin:2px;font-size:11px}
 /* 贡献者提交弹窗 */
 .contrib-item{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border:1px solid var(--border-soft);margin:8px 0;background:var(--card2);transition:border-color .15s}
 .contrib-item:hover{border-color:var(--accent2)}
@@ -224,6 +237,7 @@ nav select:focus{outline:none;border-color:var(--accent2)}
 <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></symbol>
 <symbol id="i-bar" viewBox="0 0 24 24"><rect x="3" y="12" width="4" height="9"/><rect x="10" y="5" width="4" height="16"/><rect x="17" y="9" width="4" height="12"/></symbol>
 <symbol id="i-line" viewBox="0 0 24 24"><polyline points="3 17 9 11 13 15 21 6"/><circle cx="9" cy="11" r="1.5"/><circle cx="13" cy="15" r="1.5"/><circle cx="21" cy="6" r="1.5"/></symbol>
+<symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol>
 </defs></svg>
 
 <header>
@@ -470,6 +484,7 @@ nav select:focus{outline:none;border-color:var(--accent2)}
 <div class="ai-panel" id="aiPanel" role="dialog" aria-label="AI 审阅对话">
   <div class="ai-panel-head">
     <select id="aiModel" aria-label="选择模型"></select>
+    <button class="btn" onclick="openAISettings()" title="AI 设置" aria-label="AI 设置"><svg class="ic"><use href="#i-gear"/></use></svg></button>
     <button class="btn" onclick="newChat()" title="新建对话" aria-label="新建对话"><svg class="ic"><use href="#i-plus"/></use></svg></button>
     <button class="btn" onclick="showSessionList()" title="历史对话" aria-label="历史对话"><svg class="ic"><use href="#i-list"/></use></svg></button>
     <span class="ctx" id="aiCtx">无上下文</span>
@@ -484,6 +499,35 @@ nav select:focus{outline:none;border-color:var(--accent2)}
   <div class="ai-input">
     <textarea id="aiInput" placeholder="输入问题,Enter 发送,Shift+Enter 换行..." onkeydown="onKey(event)"></textarea>
     <button id="aiSend" onclick="sendChat()">发送</button>
+  </div>
+</div>
+
+<!-- AI 设置弹窗 -->
+<div class="overlay" id="aiSettingsOverlay" onclick="if(event.target===this)closeAISettings()" role="dialog" aria-label="AI 设置">
+  <div class="modal" style="max-width:460px">
+    <div class="modal-head">
+      <div><b>AI 设置</b></div>
+      <button class="btn" onclick="closeAISettings()" title="关闭" aria-label="关闭"><svg class="ic"><use href="#i-x"/></use></svg></button>
+    </div>
+    <div class="modal-body">
+      <div class="ai-set-form">
+        <label>接口格式</label>
+        <select id="aiSetFormat">
+          <option value="openai">OpenAI 兼容 (/chat/completions)</option>
+          <option value="anthropic">Anthropic 兼容 (/messages)</option>
+        </select>
+        <label>API URL</label>
+        <input id="aiSetUrl" type="text" placeholder="https://api.openai.com/v1" autocomplete="off">
+        <label>API Key</label>
+        <input id="aiSetKey" type="password" placeholder="必填" autocomplete="off">
+        <div class="ai-set-hint" id="aiSetHint"></div>
+        <div class="ai-set-actions">
+          <button class="btn" id="aiSetScanBtn" onclick="scanAIModels()"><svg class="ic"><use href="#i-refresh"/></use></svg>扫描模型</button>
+          <button class="btn ai" onclick="saveAISettings()">保存</button>
+        </div>
+        <div class="ai-set-models" id="aiSetModels"></div>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -817,9 +861,84 @@ function deleteSession(id){
 }
 
 const sel = document.getElementById('aiModel');
-AI_MODELS.forEach(m => { const o=document.createElement('option'); o.value=m; o.text=m; sel.appendChild(o); });
-sel.value = localStorage.getItem('ai_model') || AI_MODELS[0] || '';
-sel.onchange = () => localStorage.setItem('ai_model', sel.value);
+function populateModels(models, def){
+  sel.innerHTML = '';
+  if(!models || !models.length){
+    const o=document.createElement('option'); o.value=''; o.text='(未配置模型)'; sel.appendChild(o);
+    sel.value=''; return;
+  }
+  models.forEach(m => { const o=document.createElement('option'); o.value=m; o.text=m; sel.appendChild(o); });
+  const saved = localStorage.getItem('ai_model');
+  sel.value = (saved && models.includes(saved)) ? saved : (def || models[0]);
+  sel.onchange = () => localStorage.setItem('ai_model', sel.value);
+}
+async function loadAIConfig(){
+  try{
+    const r = await fetch('/api/ai/config');
+    const d = await r.json();
+    populateModels(d.models, d.default);
+  }catch(e){ populateModels(AI_MODELS, AI_MODELS[0]); }
+}
+loadAIConfig();
+
+async function openAISettings(){
+  document.getElementById('aiSettingsOverlay').classList.add('show');
+  const hint = document.getElementById('aiSetHint');
+  hint.textContent=''; hint.className='ai-set-hint';
+  document.getElementById('aiSetModels').innerHTML='';
+  try{
+    const r = await fetch('/api/ai/config');
+    const d = await r.json();
+    document.getElementById('aiSetUrl').value = d.url || '';
+    document.getElementById('aiSetFormat').value = d.format || 'openai';
+    const keyInput = document.getElementById('aiSetKey');
+    keyInput.value = '';
+    keyInput.placeholder = d.has_key ? '已设置(留空则不修改)' : '必填';
+    if(d.models && d.models.length){
+      document.getElementById('aiSetModels').innerHTML = '<div class="muted" style="margin-bottom:4px">已扫描 '+d.models.length+' 个模型</div>' + d.models.map(m=>'<span class="m">'+escapeHtml(m)+'</span>').join('');
+    }
+  }catch(e){ hint.textContent='加载配置失败: '+e.message; hint.className='ai-set-hint err'; }
+}
+function closeAISettings(){ document.getElementById('aiSettingsOverlay').classList.remove('show'); }
+
+async function saveAISettings(){
+  const hint = document.getElementById('aiSetHint');
+  hint.textContent='保存中...'; hint.className='ai-set-hint';
+  const body = {
+    url: document.getElementById('aiSetUrl').value.trim(),
+    format: document.getElementById('aiSetFormat').value,
+    key: document.getElementById('aiSetKey').value
+  };
+  try{
+    const r = await fetch('/api/ai/config', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const d = await r.json();
+    if(!r.ok) throw new Error(d.error||('HTTP '+r.status));
+    hint.textContent='✓ 已保存'; hint.className='ai-set-hint ok';
+    loadAIConfig();
+  }catch(e){ hint.textContent='⚠ '+e.message; hint.className='ai-set-hint err'; }
+}
+
+async function scanAIModels(){
+  const hint = document.getElementById('aiSetHint');
+  const btn = document.getElementById('aiSetScanBtn');
+  hint.textContent='扫描中...'; hint.className='ai-set-hint'; btn.disabled=true;
+  const body = {
+    url: document.getElementById('aiSetUrl').value.trim(),
+    format: document.getElementById('aiSetFormat').value,
+    key: document.getElementById('aiSetKey').value
+  };
+  try{
+    const r = await fetch('/api/ai/models/scan', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const d = await r.json();
+    if(!r.ok) throw new Error(d.error||('HTTP '+r.status));
+    hint.textContent='✓ 扫描到 '+d.models.length+' 个模型'; hint.className='ai-set-hint ok';
+    const keyInput = document.getElementById('aiSetKey');
+    keyInput.value=''; keyInput.placeholder='已设置(留空则不修改)';
+    document.getElementById('aiSetModels').innerHTML = '<div class="muted" style="margin-bottom:4px">已扫描 '+d.models.length+' 个模型</div>' + d.models.map(m=>'<span class="m">'+escapeHtml(m)+'</span>').join('');
+    loadAIConfig();
+  }catch(e){ hint.textContent='⚠ '+e.message; hint.className='ai-set-hint err'; }
+  finally{ btn.disabled=false; }
+}
 
 function renderHistory(){
   const box = document.getElementById('aiMsgs');

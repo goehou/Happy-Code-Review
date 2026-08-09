@@ -125,6 +125,10 @@ def init_db():
         );
         CREATE INDEX IF NOT EXISTS idx_diffs_proj ON commit_diffs(project_id);
         CREATE INDEX IF NOT EXISTS idx_diffs_author ON commit_diffs(author_email);
+        CREATE TABLE IF NOT EXISTS settings (
+            key   TEXT PRIMARY KEY,
+            value TEXT
+        );
         """)
         # 幂等迁移: 给旧库补 platform / provider_instance / remote_id 列
         for tbl in ("projects", "push_events", "commits", "commit_diffs", "code_summary"):
@@ -975,36 +979,140 @@ def build_commit_context(commit_id):
     return ctx
 
 
-def ai_stream(messages, model):
-    """转发上游 openai 兼容 SSE, 逐 token 吐给前端"""
-    url = f"{AI_BASE_URL}/chat/completions"
-    headers = {"Authorization": f"Bearer {AI_API_KEY}",
-               "Content-Type": "application/json"}
-    payload = {"model": model, "messages": messages, "stream": True}
+def get_ai_config():
+    """读 AI 配置: 优先 DB settings, 回退 env 默认值."""
+    base = {"url": AI_BASE_URL, "format": "openai", "key": AI_API_KEY,
+            "models": AI_MODELS,
+            "default_model": AI_MODELS[0] if AI_MODELS else ""}
     try:
-        with requests.post(url, headers=headers, json=payload, stream=True,
-                           timeout=120, verify=VERIFY_SSL) as r:
-            r.raise_for_status()
-            for line in r.iter_lines():
-                if not line:
-                    continue
-                line = line.decode("utf-8", errors="replace")
-                if not line.startswith("data: "):
-                    continue
-                data = line[6:]
-                if data.strip() == "[DONE]":
-                    yield "data: [DONE]\n\n"
-                    return
-                try:
-                    chunk = json.loads(data)
-                    delta = (chunk.get("choices") or [{}])[0].get("delta", {})
-                    content = delta.get("content")
-                    if content:
-                        yield f"data: {json.dumps({'content': content}, ensure_ascii=False)}\n\n"
-                except json.JSONDecodeError:
-                    continue
+        with db() as c:
+            row = c.execute("SELECT value FROM settings WHERE key='ai_config'").fetchone()
+        if row:
+            cfg = json.loads(row["value"])
+            for k in ("url", "format", "key"):
+                if cfg.get(k):
+                    base[k] = cfg[k]
+            if cfg.get("models"):
+                base["models"] = cfg["models"]
+                base["default_model"] = cfg.get("default_model") or cfg["models"][0]
+    except Exception as e:
+        log.warning("读取 AI 配置失败, 用 env 默认: %s", e)
+    return base
+
+
+def save_ai_config(cfg):
+    with db() as c:
+        c.execute("INSERT OR REPLACE INTO settings(key, value) VALUES('ai_config', ?)",
+                  (json.dumps(cfg, ensure_ascii=False),))
+
+
+def scan_ai_models(url, key, fmt):
+    """拉上游 /models 列表. openai: Bearer; anthropic: x-api-key + version."""
+    url = (url or "").rstrip("/")
+    headers = {"Content-Type": "application/json"}
+    if fmt == "anthropic":
+        headers["x-api-key"] = key
+        headers["anthropic-version"] = "2023-06-01"
+    else:
+        headers["Authorization"] = f"Bearer {key}"
+    r = requests.get(f"{url}/models", headers=headers, timeout=20, verify=VERIFY_SSL)
+    r.raise_for_status()
+    data = r.json()
+    items = data.get("data") if isinstance(data, dict) else data
+    models = []
+    for it in (items or []):
+        mid = (it.get("id") or it.get("name")) if isinstance(it, dict) else it
+        if mid:
+            models.append(str(mid))
+    seen, out = set(), []
+    for m in models:
+        if m not in seen:
+            seen.add(m)
+            out.append(m)
+    return out
+
+
+def ai_stream(messages, model, cfg):
+    """转发上游 SSE, 逐 token 吐给前端. openai / anthropic 归一化成同一输出."""
+    url = (cfg.get("url") or "").rstrip("/")
+    key = cfg.get("key") or ""
+    fmt = cfg.get("format") or "openai"
+    if not url or not key:
+        yield f"data: {json.dumps({'error': '未配置 AI URL 或 Key, 请在 AI 设置里配置'}, ensure_ascii=False)}\n\n"
+        yield "data: [DONE]\n\n"
+        return
+    try:
+        if fmt == "anthropic":
+            yield from _anthropic_stream(url, key, messages, model)
+        else:
+            yield from _openai_stream(url, key, messages, model)
     except Exception as e:
         yield f"data: {json.dumps({'error': str(e)}, ensure_ascii=False)}\n\n"
+        yield "data: [DONE]\n\n"
+
+
+def _openai_stream(url, key, messages, model):
+    headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
+    payload = {"model": model, "messages": messages, "stream": True}
+    with requests.post(f"{url}/chat/completions", headers=headers, json=payload,
+                       stream=True, timeout=120, verify=VERIFY_SSL) as r:
+        r.raise_for_status()
+        for line in r.iter_lines():
+            if not line:
+                continue
+            line = line.decode("utf-8", errors="replace")
+            if not line.startswith("data: "):
+                continue
+            data = line[6:]
+            if data.strip() == "[DONE]":
+                yield "data: [DONE]\n\n"
+                return
+            try:
+                chunk = json.loads(data)
+                delta = (chunk.get("choices") or [{}])[0].get("delta", {})
+                content = delta.get("content")
+                if content:
+                    yield f"data: {json.dumps({'content': content}, ensure_ascii=False)}\n\n"
+            except json.JSONDecodeError:
+                continue
+
+
+def _anthropic_stream(url, key, messages, model):
+    # anthropic: system 抽到顶层, messages 只留 user/assistant, 必填 max_tokens
+    system = ""
+    msgs = []
+    for m in messages:
+        if m.get("role") == "system":
+            system += (m.get("content") or "") + "\n"
+        elif m.get("role") in ("user", "assistant"):
+            msgs.append({"role": m["role"], "content": m.get("content") or ""})
+    headers = {"x-api-key": key, "anthropic-version": "2023-06-01",
+               "Content-Type": "application/json"}
+    payload = {"model": model, "messages": msgs, "max_tokens": 4096, "stream": True}
+    if system.strip():
+        payload["system"] = system.strip()
+    with requests.post(f"{url}/messages", headers=headers, json=payload,
+                       stream=True, timeout=120, verify=VERIFY_SSL) as r:
+        r.raise_for_status()
+        for line in r.iter_lines():
+            if not line:
+                continue
+            line = line.decode("utf-8", errors="replace")
+            if not line.startswith("data: "):
+                continue
+            data = line[6:]
+            try:
+                chunk = json.loads(data)
+            except json.JSONDecodeError:
+                continue
+            etype = chunk.get("type")
+            if etype == "content_block_delta":
+                text = (chunk.get("delta") or {}).get("text")
+                if text:
+                    yield f"data: {json.dumps({'content': text}, ensure_ascii=False)}\n\n"
+            elif etype == "message_stop":
+                yield "data: [DONE]\n\n"
+                return
         yield "data: [DONE]\n\n"
 
 
@@ -1175,7 +1283,58 @@ def api_contributor_commits():
 # --------------------------------------------------------------------------- #
 @app.route("/api/ai/models")
 def api_ai_models():
-    return jsonify(models=AI_MODELS, default=AI_MODELS[0] if AI_MODELS else None)
+    cfg = get_ai_config()
+    return jsonify(models=cfg["models"], default=cfg["default_model"] or None)
+
+
+@app.route("/api/ai/config")
+def api_ai_config():
+    """返回当前 AI 配置 (key 不外泄, 只回 has_key)"""
+    cfg = get_ai_config()
+    return jsonify(url=cfg["url"], format=cfg["format"], has_key=bool(cfg["key"]),
+                   models=cfg["models"], default=cfg["default_model"])
+
+
+@app.route("/api/ai/config", methods=["POST"])
+def api_ai_config_save():
+    """保存 URL / Key / Format. key 空串则保持旧值 (前端不回填明文 key)"""
+    body = request.get_json(silent=True) or {}
+    cfg = get_ai_config()
+    url = (body.get("url") or "").strip()
+    fmt = (body.get("format") or "").strip()
+    key = body.get("key") or ""
+    if url:
+        cfg["url"] = url
+    if fmt in ("openai", "anthropic"):
+        cfg["format"] = fmt
+    if key:
+        cfg["key"] = key
+    save_ai_config(cfg)
+    return jsonify(ok=True)
+
+
+@app.route("/api/ai/models/scan", methods=["POST"])
+def api_ai_models_scan():
+    """用表单里的 url/key/format 拉上游 /models, 命中则连同配置一起落库"""
+    body = request.get_json(silent=True) or {}
+    cfg = get_ai_config()
+    url = (body.get("url") or cfg["url"]).strip()
+    fmt = (body.get("format") or cfg["format"]).strip()
+    key = body.get("key") or cfg["key"]
+    if not url or not key:
+        return jsonify(error="未配置 URL 或 Key"), 400
+    try:
+        models = scan_ai_models(url, key, fmt)
+    except Exception as e:
+        return jsonify(error=f"扫描失败: {e}"), 502
+    if not models:
+        return jsonify(error="未扫描到任何模型, 检查 URL / 格式 / Key 是否匹配"), 502
+    cfg.update({"url": url, "format": fmt, "models": models, "default_model": models[0]})
+    if body.get("key"):
+        cfg["key"] = body["key"]
+    save_ai_config(cfg)
+    log.info("AI 模型扫描: %s 命中 %d 个 (%s)", url, len(models), fmt)
+    return jsonify(models=models, default=models[0])
 
 
 @app.route("/api/commits/<commit_id>/diff")
@@ -1202,17 +1361,19 @@ def api_project_context(project_id):
 @app.route("/api/ai/chat", methods=["POST"])
 def api_ai_chat():
     body = request.get_json(silent=True) or {}
-    model = body.get("model", AI_MODELS[0] if AI_MODELS else "")
-    if model not in AI_MODELS:
-        model = AI_MODELS[0] if AI_MODELS else ""
+    cfg = get_ai_config()
+    models = cfg["models"]
+    model = body.get("model") or (models[0] if models else "")
+    if models and model not in models:
+        model = models[0]
     context_type = body.get("context_type")
     context_id = body.get("context_id")
     user_msg = (body.get("message") or "").strip()
     history = body.get("history", []) or []
     if not user_msg:
         return jsonify(error="message 不能为空"), 400
-    if not AI_API_KEY:
-        return jsonify(error="未配置 AI_API_KEY"), 503
+    if not cfg.get("key"):
+        return jsonify(error="未配置 AI Key, 请在 AI 设置里配置"), 503
 
     context_text = ""
     try:
@@ -1234,16 +1395,19 @@ def api_ai_chat():
     messages.append({"role": "user", "content": user_msg})
 
     log.info("AI 审阅: model=%s context=%s/%s", model, context_type, context_id)
-    return Response(stream_with_context(ai_stream(messages, model)),
+    return Response(stream_with_context(ai_stream(messages, model, cfg)),
                     mimetype="text/event-stream")
 
 
 # --------------------------------------------------------------------------- #
+# 启动初始化: gunicorn (app:app) 和 python app.py 都会走到这里
+# ponytail: 建 table + 起轮询线程放模块级; gunicorn 多 worker 会各自起一份, provider 级幂等兜底重复拉取
+init_db()
+if PROVIDERS:
+    threading.Thread(target=poll_loop, daemon=True).start()
+    threading.Thread(target=background_file_scanner, daemon=True).start()
+else:
+    log.warning("无可用 provider (配 providers.json 或 .env 的 GITLAB_TOKEN), 仅 webhook 模式")
+
 if __name__ == "__main__":
-    init_db()
-    if PROVIDERS:
-        threading.Thread(target=poll_loop, daemon=True).start()
-        threading.Thread(target=background_file_scanner, daemon=True).start()
-    else:
-        log.warning("无可用 provider (配 providers.json 或 .env 的 GITLAB_TOKEN), 仅 webhook 模式")
     app.run(host="0.0.0.0", port=PORT, threaded=True)
