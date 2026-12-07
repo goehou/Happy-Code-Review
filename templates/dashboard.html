@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="查看 GitLab、GitHub 和 Gitee 的仓库活动、提交差异与 AI 代码审阅。">
 <title>Happy Code Review</title>
-<style>{% include 'dashboard.css' %}</style>
+<link rel="stylesheet" href="{{ asset_url('dashboard.css') }}">
 </head>
 <body>
 <!-- SVG icon sprite (Lucide-style, stroke-based) -->
@@ -64,7 +64,7 @@
 {% include 'dashboard/access.html' %}
 {% else %}
 {% macro card_toggle(id, label) %}
-<h3><button type="button" class="card-toggle" onclick="toggleCard(this)" aria-expanded="true" aria-controls="{{ id }}-body">{{ label }}<span class="chev" aria-hidden="true"></span></button></h3>
+<h3><button type="button" class="card-toggle" aria-expanded="true" aria-controls="{{ id }}-body">{{ label }}<span class="chev" aria-hidden="true"></span></button></h3>
 {% endmacro %}
 {% macro search_box(id, placeholder, label) %}
 <div class="search-wrap"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><input class="search-input" list="dl-{{ id }}" id="search-{{ id }}" placeholder="{{ placeholder }}" aria-label="{{ label }}"></div>
@@ -87,7 +87,7 @@
     <form class="scope-form" action="{{ url_for('dashboard') }}" method="get" aria-label="筛选仓库活动">
       <input type="hidden" name="tab" id="filterTab" value="{{ tab }}">
       <label>实例
-        <select id="platformSelect" name="provider" aria-label="筛选仓库实例" onchange="this.form.project.value='';this.form.branch.value='';this.form.requestSubmit()">
+        <select id="platformSelect" name="provider" aria-label="筛选仓库实例">
           <option value="">全部实例</option>
           {% for p in providers %}
           {% set value = p.platform ~ ':' ~ p.instance_name %}
@@ -96,20 +96,20 @@
         </select>
       </label>
       <label>项目
-        <select name="project" aria-label="筛选项目" onchange="this.form.branch.value='';this.form.requestSubmit()">
+        <select name="project" aria-label="筛选项目">
           <option value="">全部项目</option>
           {% for project in project_choices %}<option value="{{ project.id }}"{{ ' selected' if project_scope == project.id }}>{{ project.name }}</option>{% endfor %}
         </select>
       </label>
       <label>分支
-        <select name="branch" aria-label="筛选分支" onchange="this.form.requestSubmit()"{{ ' disabled' if not project_scope }}>
+        <select name="branch" aria-label="筛选分支"{{ ' disabled' if not project_scope }}>
           <option value="">{{ '全部分支' if project_scope else '先选项目' }}</option>
           {% for branch in branch_choices %}<option value="{{ branch.id }}"{{ ' selected' if branch_scope == branch.id }}>{{ branch.name }}{{ '（已删除）' if branch.deleted_at }}</option>{% endfor %}
         </select>
       </label>
       <noscript><button class="btn" type="submit">筛选</button></noscript>
     </form>
-    <button type="button" class="btn ai-launch" id="aiLaunch" onclick="toggleAI()" aria-label="AI 代码审阅" aria-controls="aiPanel" aria-expanded="false"><svg class="ic" aria-hidden="true"><use href="#i-bot"/></svg>AI 审阅</button>
+    <button type="button" class="btn ai-launch" id="aiLaunch" aria-label="AI 代码审阅" aria-controls="aiPanel" aria-expanded="false" data-ai-action="toggle"><svg class="ic" aria-hidden="true"><use href="#i-bot"/></svg>AI 审阅</button>
   </aside>
   <main class="dashboard">
     {% if needs_project %}
@@ -124,16 +124,9 @@
   {% include 'dashboard/review.html' %}
 </div>
 {% endif %}
-<script>
-for(const key of ['ai_sessions','ai_history','ai_current']) { try { localStorage.removeItem(key); } catch(e) {} }
-addEventListener('pageshow', event => { if(event.persisted) location.reload(); });
 {% if not access_view %}
-const jsonHeaders = {'Content-Type':'application/json', 'X-CSRF-Token':{{ csrf_token() | tojson }}};
-const currentScope = {{ {'provider': scope, 'project': project_scope, 'branch': branch_scope or ''} | tojson }};
-const STATS = {{ stats | tojson }};
-const initialModels = {{ [ai_models, ai_default_model] | tojson }};
-{% include 'dashboard.js' %}
+<script id="boot" type="application/json">{{ boot_payload | tojson }}</script>
+<script src="{{ asset_url('dashboard.js') }}" defer></script>
 {% endif %}
-</script>
 </body>
 </html>

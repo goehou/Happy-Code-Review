@@ -73,10 +73,27 @@ def matching_token(value, expected):
     return bool(expected and isinstance(value, str) and hmac.compare_digest(value.encode(), expected.encode()))
 
 
+STATIC_DIR = os.path.join(app.root_path, "static")
+
+
+def _asset_version(filename):
+    """用 mtime + size 做缓存失效标记，文件改动即换版本。"""
+    try:
+        st = os.stat(os.path.join(STATIC_DIR, filename))
+    except OSError:
+        return "0"
+    return f"{int(st.st_mtime):x}-{st.st_size:x}"
+
+
+@app.template_global()
+def asset_url(filename):
+    return url_for("static", filename=filename, v=_asset_version(filename))
+
+
 @app.before_request
 def authorize_dashboard():
     endpoint = request.endpoint
-    if endpoint in (None, "webhook", "health"):
+    if endpoint in (None, "webhook", "health", "static"):
         return
     if not app.secret_key:
         return jsonify(error="请配置至少 32 个字符的 DASHBOARD_SESSION_KEY"), 503
@@ -115,6 +132,10 @@ def api_error(error):
 
 @app.after_request
 def prevent_private_caching(response):
+    if request.endpoint == "static":
+        # URL 上带 asset_url() 的版本串，文件一改版本就变，可以长期缓存。
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        return response
     if request.endpoint not in ("health", "webhook"):
         response.headers["Cache-Control"] = "no-store"
         response.headers["Referrer-Policy"] = "no-referrer"
@@ -1864,12 +1885,19 @@ def dashboard():
         tab = "overview"
     ai = get_ai_config()
     providers = [p for p in PROVIDERS if g.dashboard_admin or (p.platform, p.instance_name) in instances]
+    scope = request.args.get("provider", "")
+    boot_payload = {
+        "csrf": csrf_token(),
+        "scope": {"provider": scope, "project": project_scope, "branch": branch_id or ""},
+        "models": [ai["models"], ai["default_model"]],
+        "stats": stats,
+    }
     return render_template("dashboard.html", providers=providers, pushes=pushes,
                            projects=projects, top=top, summaries=summaries, diffs=diffs,
-                           stats=stats, pages=pages, scope=request.args.get("provider", ""),
+                           stats=stats, pages=pages, scope=scope,
                            project_choices=project_choices, branch_choices=branch_choices,
                            project_scope=project_scope, branch_scope=branch_id, show_summary=show_summary,
-                           needs_project=needs_project,
+                           needs_project=needs_project, boot_payload=boot_payload,
                            tab=tab, ai_models=ai["models"], ai_default_model=ai["default_model"])
 
 

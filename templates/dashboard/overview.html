@@ -7,8 +7,8 @@
         <div class="chart-detail">
           <div class="chart-total" id="actTotal"><b>{{ stats.commit_history | map(attribute='1') | sum }}</b> 次提交</div>
           <div class="chart-toggle" role="group" aria-label="图表类型">
-            <button id="tgBar" type="button" class="btn" onclick="setChartType('bar')" aria-label="柱状图" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-bar"/></svg></button>
-            <button id="tgLine" type="button" class="btn active" onclick="setChartType('line')" aria-label="折线图" aria-pressed="true"><svg class="ic" aria-hidden="true"><use href="#i-line"/></svg></button>
+            <button id="tgBar" type="button" class="btn" data-chart-type="bar" aria-label="柱状图" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-bar"/></svg></button>
+            <button id="tgLine" type="button" class="btn active" data-chart-type="line" aria-label="折线图" aria-pressed="true"><svg class="ic" aria-hidden="true"><use href="#i-line"/></svg></button>
           </div>
         </div>
         <div id="activityChart"><noscript><p class="empty">启用 JavaScript 后可查看每日提交趋势。</p></noscript></div>

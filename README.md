@@ -180,8 +180,8 @@ Happy-Code-Review/
 ├── app.py                    # 路由、登录授权、平台适配、轮询与 AI
 ├── templates/dashboard.html  # 共用页面框架、看板导航与筛选
 ├── templates/dashboard/      # 概览、仓库活动、审阅、登录及权限视图
-├── templates/dashboard.css   # 共用样式
-├── templates/dashboard.js    # 看板交互，由 Flask 模板引入
+├── static/dashboard.css      # 共用样式（深空 HUD 主题）
+├── static/dashboard.js       # 看板交互，独立静态资源，带版本串缓存
 ├── tests/test_app.py         # 同步、权限、迁移与浏览器回归测试
 ├── providers.json.example    # 多平台配置示例
 ├── .env.example              # 部署配置示例

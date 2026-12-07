@@ -114,7 +114,7 @@
       {{ card_toggle('s5', '提交扫描') }}
       <div class="head-tools">
         {{ search_box('s5', '搜索提交者、项目或标题', '搜索提交扫描') }}
-        <button type="button" class="btn" id="refreshDiffsBtn"{% if not g.dashboard_admin %} hidden{% endif %} onclick="refreshDiffs()"><svg class="ic" aria-hidden="true"><use href="#i-refresh"/></svg>刷新</button>
+        <button type="button" class="btn" id="refreshDiffsBtn"{% if not g.dashboard_admin %} hidden{% endif %}><svg class="ic" aria-hidden="true"><use href="#i-refresh"/></svg>刷新</button>
       </div>
     </div>
     <div class="card-body" id="s5-body">

@@ -2,11 +2,11 @@
   <div class="ai-panel-head">
     <h2 id="aiPanelTitle">AI 代码审阅</h2>
     <div class="ai-panel-actions">
-      {% if g.dashboard_admin %}<button type="button" class="btn" onclick="openAISettings()" title="AI 设置" aria-label="AI 设置"><svg class="ic" aria-hidden="true"><use href="#i-gear"/></svg></button>{% endif %}
-      <button type="button" class="btn" onclick="newChat()" title="新建对话" aria-label="新建对话"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg></button>
-      <button type="button" class="btn" id="aiHistoryBtn" onclick="showSessionList()" title="历史对话" aria-label="历史对话"><svg class="ic" aria-hidden="true"><use href="#i-list"/></svg></button>
-      <button type="button" class="btn" onclick="clearCtx()" title="清除上下文并关闭" aria-label="清除上下文并关闭"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
-      <button type="button" class="btn" onclick="toggleAI()" title="收起" aria-label="收起"><svg class="ic" aria-hidden="true"><use href="#i-min"/></svg></button>
+      {% if g.dashboard_admin %}<button type="button" class="btn" data-ai-action="settings" title="AI 设置" aria-label="AI 设置"><svg class="ic" aria-hidden="true"><use href="#i-gear"/></svg></button>{% endif %}
+      <button type="button" class="btn" data-ai-action="new" title="新建对话" aria-label="新建对话"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg></button>
+      <button type="button" class="btn" id="aiHistoryBtn" data-ai-action="history" title="历史对话" aria-label="历史对话"><svg class="ic" aria-hidden="true"><use href="#i-list"/></svg></button>
+      <button type="button" class="btn" data-ai-action="clear" title="清除上下文并关闭" aria-label="清除上下文并关闭"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
+      <button type="button" class="btn" data-ai-action="toggle" title="收起" aria-label="收起"><svg class="ic" aria-hidden="true"><use href="#i-min"/></svg></button>
     </div>
     <div class="ai-panel-scope">
       <label for="aiModel">模型</label>
@@ -19,18 +19,18 @@
   </div>
   <div class="ai-hint" id="aiHint" role="status"></div>
   <div class="ai-input">
-    <textarea id="aiInput" aria-label="审阅问题" placeholder="输入问题，Enter 发送" onkeydown="onKey(event)"></textarea>
-    <button type="button" class="btn primary" id="aiSend" onclick="sendChat()">发送</button>
+    <textarea id="aiInput" aria-label="审阅问题" placeholder="输入问题，Enter 发送" ></textarea>
+    <button type="button" class="btn primary" id="aiSend">发送</button>
   </div>
 </div>
 
 {% if g.dashboard_admin %}
 <!-- AI 设置弹窗 -->
-<dialog class="overlay" id="aiSettingsOverlay" onclick="if(event.target===this)closeAISettings()" aria-labelledby="aiSettingsTitle">
+<dialog class="overlay" id="aiSettingsOverlay" aria-labelledby="aiSettingsTitle">
   <div class="modal">
     <div class="modal-head">
       <h2 id="aiSettingsTitle">AI 设置</h2>
-      <button type="button" autofocus class="btn" onclick="closeAISettings()" title="关闭" aria-label="关闭"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
+      <button type="button" autofocus class="btn" data-close="aiSettings" title="关闭" aria-label="关闭"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
     </div>
     <div class="modal-body">
       <div class="ai-set-form">
@@ -45,8 +45,8 @@
         <input id="aiSetKey" type="password" placeholder="必填" autocomplete="off">
         <div class="ai-set-hint" id="aiSetHint" role="status"></div>
         <div class="ai-set-actions">
-          <button class="btn" id="aiSetScanBtn" onclick="scanAIModels()"><svg class="ic" aria-hidden="true"><use href="#i-refresh"/></svg>扫描模型</button>
-          <button class="btn ai" onclick="saveAISettings()">保存</button>
+          <button class="btn" id="aiSetScanBtn" data-ai-action="scan"><svg class="ic" aria-hidden="true"><use href="#i-refresh"/></svg>扫描模型</button>
+          <button class="btn ai" data-ai-action="save">保存</button>
         </div>
         <div class="ai-set-models" id="aiSetModels"></div>
       </div>
@@ -57,13 +57,13 @@
 {% endif %}
 
 <!-- Diff 详情弹窗 -->
-<dialog class="overlay" id="diffOverlay" onclick="if(event.target===this)closeDiff()" aria-labelledby="diffTitle">
+<dialog class="overlay" id="diffOverlay" aria-labelledby="diffTitle">
   <div class="modal">
     <div class="modal-head">
       <div><h2 id="diffTitle">提交详情</h2><span class="muted" id="diffMeta"></span></div>
       <div class="btn-row">
         <button class="btn ai" id="diffReviewBtn"><svg class="ic" aria-hidden="true"><use href="#i-spark"/></svg>AI 审阅此提交</button>
-        <button type="button" autofocus class="btn" onclick="closeDiff()"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg>关闭</button>
+        <button type="button" autofocus class="btn" data-close="diff"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg>关闭</button>
       </div>
     </div>
     <div class="modal-body" id="diffBody"><div class="empty" role="status">正在加载变更…</div></div>

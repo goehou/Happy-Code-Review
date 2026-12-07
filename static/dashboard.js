@@ -1,3 +1,16 @@
+// ---- 启动数据（由模板的 <script id="boot" type="application/json"> 提供）----
+const boot = JSON.parse(document.getElementById('boot').textContent);
+for(const key of ['csrf', 'scope', 'stats', 'models']){
+  if(!(key in boot)) console.error('[boot] 缺少字段:', key);
+}
+const jsonHeaders = {'Content-Type':'application/json', 'X-CSRF-Token': boot.csrf || ''};
+const currentScope = boot.scope || {provider:'', project:'', branch:''};
+const STATS = boot.stats || {commit_history: [], langs: [], counts: {}};
+const initialModels = boot.models || [[], ''];
+
+for(const key of ['ai_sessions','ai_history','ai_current']) { try { localStorage.removeItem(key); } catch(e) {} }
+addEventListener('pageshow', event => { if(event.persisted) location.reload(); });
+
 function scopeQuery(extra = {}){ return new URLSearchParams({...currentScope, ...extra}); }
 
 // ---- 标签页切换 ----
@@ -670,3 +683,69 @@ async function refreshDiffs(){
     setTimeout(() => { btn.innerHTML = orig; }, 3000);
   }
 }
+
+// ---- 事件绑定（替代模板内联处理器）----
+function bindUI(){
+  // 卡片折叠：委托到 document，卡片是服务端渲染的
+  document.addEventListener('click', event => {
+    const toggle = event.target.closest('.card-toggle');
+    if(toggle) toggleCard(toggle);
+  });
+
+  // 筛选栏联动：换实例清空项目与分支，换项目清空分支，然后提交
+  const scopeForm = document.querySelector('.scope-form');
+  if(scopeForm){
+    const provider = scopeForm.querySelector('select[name="provider"]');
+    const project = scopeForm.querySelector('select[name="project"]');
+    const branch = scopeForm.querySelector('select[name="branch"]');
+    provider?.addEventListener('change', () => {
+      if(project) project.value = '';
+      if(branch) branch.value = '';
+      scopeForm.requestSubmit();
+    });
+    project?.addEventListener('change', () => {
+      if(branch) branch.value = '';
+      scopeForm.requestSubmit();
+    });
+    branch?.addEventListener('change', () => scopeForm.requestSubmit());
+  }
+
+  // 图表类型切换
+  document.querySelectorAll('[data-chart-type]').forEach(button => {
+    button.addEventListener('click', () => setChartType(button.dataset.chartType));
+  });
+
+  // AI 面板动作
+  const aiActions = {
+    toggle: () => toggleAI(),
+    new: () => newChat(),
+    history: () => showSessionList(),
+    clear: () => clearCtx(),
+    settings: () => openAISettings(),
+    scan: () => scanAIModels(),
+    save: () => saveAISettings(),
+  };
+  document.querySelectorAll('[data-ai-action]').forEach(button => {
+    const action = aiActions[button.dataset.aiAction];
+    if(action) button.addEventListener('click', action);
+  });
+
+  document.getElementById('aiSend')?.addEventListener('click', sendChat);
+  document.getElementById('aiInput')?.addEventListener('keydown', onKey);
+  document.getElementById('refreshDiffsBtn')?.addEventListener('click', refreshDiffs);
+
+  // 弹窗关闭按钮
+  document.querySelectorAll('[data-close]').forEach(button => {
+    button.addEventListener('click', () => {
+      if(button.dataset.close === 'diff') closeDiff();
+      else closeAISettings();
+    });
+  });
+
+  // 点击遮罩关闭弹窗
+  for(const [id, close] of [['aiSettingsOverlay', closeAISettings], ['diffOverlay', closeDiff]]){
+    const dialog = document.getElementById(id);
+    if(dialog) dialog.addEventListener('click', event => { if(event.target === dialog) close(); });
+  }
+}
+bindUI();
