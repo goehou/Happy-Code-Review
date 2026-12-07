@@ -387,7 +387,7 @@ tbody tr:hover td { background: rgb(62 224 216 / 2.5%) }
 
 /* ---------------- 按钮 ---------------- */
 .btn {
-  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px; vertical-align: middle;
   min-height: var(--control-height); padding: 0 12px;
   border: 1px solid var(--line-2); border-radius: var(--control-radius);
   background: var(--panel-2); color: var(--text-dim);
