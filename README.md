@@ -178,6 +178,7 @@ python app.py
 Happy-Code-Review/
 ├── app.py                    # 路由、登录授权、平台适配、轮询与 AI
 ├── templates/dashboard.html  # 看板、登录和成员管理页面
+├── templates/dashboard.css   # 页面共享样式，由模板内联
 ├── tests/test_app.py         # 同步、权限、迁移与浏览器回归测试
 ├── providers.json.example    # 多平台配置示例
 ├── .env.example              # 部署配置示例
