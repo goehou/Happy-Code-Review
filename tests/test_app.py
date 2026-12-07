@@ -234,6 +234,29 @@ class AppTest(unittest.TestCase):
         self.assertEqual(self.client.get('/api/contributors', query_string={'provider': 'gitlab:lab'}).json['total'], 0)
         self.assertEqual(self.client.get('/api/contributors', query_string={'provider': 'gitlab:other'}).json['total'], 1)
 
+    def test_self_registration_signs_in_without_granting_data(self):
+        self.assertEqual(self.push().status_code, 200)
+        client = self.review.app.test_client()
+        self.assertEqual(client.get('/register').status_code, 200)
+        self.assertEqual(self.submit(client, '/register', email='new@example.invalid',
+                                     password='short', confirm='short').status_code, 400)
+        self.assertEqual(self.submit(client, '/register', email='new@example.invalid',
+                                     password=PERSONAL_PASSWORD, confirm=PERSONAL_PASSWORD + 'x').status_code, 400)
+        self.assertEqual(self.anonymous.post('/register', data={'email': 'new@example.invalid',
+                                                              'password': PERSONAL_PASSWORD,
+                                                              'confirm': PERSONAL_PASSWORD}).status_code, 403)
+        self.assertEqual(self.submit(client, '/register', email='New@Example.Invalid',
+                                     password=PERSONAL_PASSWORD, confirm=PERSONAL_PASSWORD).status_code, 303)
+        self.assertEqual(client.get('/api/events').json, [])
+        page = client.get('/').get_data(as_text=True)
+        self.assertIn('还没有加入任何项目', page)
+        self.assertNotIn("Fix John's test", page)
+        duplicate = self.review.app.test_client()
+        self.assertEqual(duplicate.get('/register').status_code, 200)
+        self.assertEqual(self.submit(duplicate, '/register', email='new@example.invalid',
+                                     password=PERSONAL_PASSWORD, confirm=PERSONAL_PASSWORD).status_code, 409)
+        self.assertEqual(self.sign_in('NEW@example.invalid').get('/api/events').status_code, 200)
+
     def test_ai_settings_require_admin_and_accept_only_deployed_endpoint(self):
         self.create_account(EMAIL)
         viewer = self.sign_in(EMAIL)
@@ -404,6 +427,8 @@ class AppTest(unittest.TestCase):
         from werkzeug.serving import make_server
 
         self.assertEqual(self.push().status_code, 200)
+        self.enterContext(patch('app.requests.get', return_value=api_response([{'new_path': 'review.py', 'diff': '+example'}])))
+        self.review.fetch_recent_diffs()
         server = self.enterContext(make_server('127.0.0.1', 0, self.review.app, threaded=True))
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
@@ -413,9 +438,8 @@ class AppTest(unittest.TestCase):
             if not Path(playwright.chromium.executable_path).is_file():
                 self.skipTest('Run playwright install chromium to enable this test')
             browser = playwright.chromium.launch()
-            page = browser.new_page()
+            page = browser.new_page(viewport={'width': 375, 'height': 812}, is_mobile=True, has_touch=True)
             page.set_default_timeout(5_000)
-            page.route('https://fonts.googleapis.com/**', lambda route: route.abort())
             pending = []
             page.route('**/api/ai/chat*', lambda route: pending.append(route))
             errors = []
@@ -425,11 +449,34 @@ class AppTest(unittest.TestCase):
             page.get_by_label('邮箱或管理员账号').fill(ADMIN[0])
             page.get_by_label('密码', exact=True).fill(ADMIN[1])
             page.get_by_role('button', name='登录', exact=True).click()
-            page.goto(base + '/?tab=commits')
+            page.get_by_role('button', name='柱状图').click()
+            expect(page.locator('#activityChart rect')).to_have_count(1)
+            tab = page.get_by_role('link', name='提交', exact=True)
+            tab.click()
+            expect(tab).to_have_attribute('aria-current', 'page')
+            expect(page).to_have_url(base + '/?tab=commits')
+            toggle = page.get_by_role('button', name='提交扫描', exact=True)
+            toggle.press('Enter')
+            expect(page.locator('#s5-body')).to_be_hidden()
+            expect(toggle).to_have_attribute('aria-expanded', 'false')
+            toggle.press('Enter')
+            details = page.locator('#s5').get_by_role('button', name='详情', exact=True)
+            details.press('Enter')
+            expect(page.get_by_role('dialog', name='完整 Diff')).to_contain_text('+example')
+            page.keyboard.press('Escape')
+            expect(page.locator('#diffOverlay')).to_be_hidden()
+            expect(details).to_be_focused()
             expect(page.locator('#contribSelect option')).to_have_count(2)
             page.locator('#contribSelect').select_option(EMAIL)
             expect(page.locator('.ci-title')).to_have_text("Fix John's test")
-            page.locator('#s3').get_by_role('button', name='审阅', exact=True).click()
+            review_button = page.locator('#s3').get_by_role('button', name='审阅', exact=True)
+            review_button.click()
+            panel = page.get_by_role('dialog', name='AI 代码审阅')
+            expect(panel).to_have_css('position', 'fixed')
+            page.set_viewport_size({'width': 1440, 'height': 900})
+            expect(panel).to_have_css('position', 'sticky')
+            content_box = page.locator('main').bounding_box()
+            self.assertLess(content_box['x'] + content_box['width'], panel.bounding_box()['x'])
             expect(page.locator('#aiCtx')).to_contain_text("Fix John's test")
             page.locator('#aiInput').fill('Question for this commit')
             with page.expect_request('**/api/ai/chat*') as sent:
@@ -444,4 +491,7 @@ class AppTest(unittest.TestCase):
             page.get_by_role('button', name='切换').click()
             expect(page.locator('#aiCtx')).to_contain_text("Fix John's test")
             expect(page.locator('#aiMsgs')).to_contain_text('Reply for this commit')
+            page.locator('#aiInput').press('Escape')
+            expect(panel).to_be_hidden()
+            expect(review_button).to_be_focused()
             self.assertEqual(errors, [])

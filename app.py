@@ -88,7 +88,7 @@ def authorize_dashboard():
                                (session["user_id"], session.get("version"))).fetchone()
         if g.user is None:
             session.clear()
-    if endpoint != "login" and not (g.dashboard_admin or g.user):
+    if endpoint not in ("login", "register") and not (g.dashboard_admin or g.user):
         if request.path.startswith("/api/"):
             return jsonify(error="请登录看板"), 401
         return redirect(url_for("login"))
@@ -130,6 +130,24 @@ def normalized_email(value):
     return email if len(email) <= 254 and re.fullmatch(r"[^\s@]+@[^\s@]+", email) else None
 
 
+def password_problem(password):
+    return None if isinstance(password, str) and 12 <= len(password) <= 128 else "密码需为 12–128 个字符"
+
+
+def create_local_user(email, password):
+    with db() as c:
+        created = c.execute("INSERT INTO users (email,password_hash) VALUES (?,?) ON CONFLICT(email) DO NOTHING",
+                            (email, generate_password_hash(password)))
+        return c.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone() if created.rowcount else None
+
+
+def start_session(identity):
+    session.clear()
+    session.permanent = True
+    session.update(identity)
+    csrf_token()
+
+
 @app.route("/login", methods=["GET", "POST"])
 def login():
     if request.method == "GET":
@@ -149,10 +167,30 @@ def login():
                 identity = {"user_id": user["id"], "version": user["session_version"]}
     if identity is None:
         return access_page("login", error="账号或密码不正确"), 401
-    session.clear()
-    session.permanent = True
-    session.update(identity)
-    csrf_token()
+    start_session(identity)
+    return redirect(url_for("dashboard"), code=303)
+
+
+@app.route("/register", methods=["GET", "POST"])
+def register():
+    if request.method == "GET":
+        if g.dashboard_admin or g.user:
+            return redirect(url_for("dashboard"))
+        return access_page("register")
+    email = normalized_email(request.form.get("email"))
+    password = request.form.get("password", "")
+    entered = request.form.get("email", "").strip()[:254]
+    if not email:
+        return access_page("register", error="请填写有效的邮箱地址", email=entered), 400
+    problem = password_problem(password)
+    if problem:
+        return access_page("register", error=problem, email=email), 400
+    if not matching_token(request.form.get("confirm", ""), password):
+        return access_page("register", error="两次输入的密码不一致", email=email), 400
+    user = create_local_user(email, password)
+    if user is None:
+        return access_page("register", error="该邮箱已注册，可以直接登录", email=email), 409
+    start_session({"user_id": user["id"], "version": user["session_version"]})
     return redirect(url_for("dashboard"), code=303)
 
 
@@ -1532,13 +1570,9 @@ def site_accounts():
         if action == "create":
             email = normalized_email(request.form.get("email"))
             password = request.form.get("password", "")
-            if not email or not 12 <= len(password) <= 128:
+            if not email or password_problem(password):
                 abort(400, description="请填写有效邮箱和 12–128 字符的密码")
-            password_hash = generate_password_hash(password)
-            with db() as c:
-                created = c.execute("INSERT INTO users (email,password_hash) VALUES (?,?) ON CONFLICT(email) DO NOTHING",
-                                    (email, password_hash))
-                flash("账号已创建" if created.rowcount else "该邮箱已有账号")
+            flash("账号已创建" if create_local_user(email, password) else "该邮箱已有账号")
         elif action in ("enable", "disable"):
             user_id = require_id(request.form.get("user_id", type=int))
             enabled = int(action == "enable")
@@ -1789,6 +1823,8 @@ def dashboard():
         show_summary = branch_id is None and (g.dashboard_admin or c.execute(
             f"SELECT 1 FROM projects p WHERE {manages} AND {project_where} LIMIT 1",
             (*manages_params, *project_params)).fetchone() is not None)
+        needs_project = bool(g.user) and not c.execute(
+            "SELECT 1 FROM project_members WHERE user_id=? LIMIT 1", (g.user["id"],)).fetchone()
         pushes = page(c, "pushes", f"SELECT e.* FROM push_events e WHERE {push_where} ORDER BY e.id DESC", push_params, 50)
         projects = page(c, "projects", f"SELECT p.*, ({manages}) AS can_manage FROM projects p WHERE {project_where} "
                         "ORDER BY p.last_activity_at DESC, p.id", (*manages_params, *project_params), 300)
@@ -1833,6 +1869,7 @@ def dashboard():
                            stats=stats, pages=pages, scope=request.args.get("provider", ""),
                            project_choices=project_choices, branch_choices=branch_choices,
                            project_scope=project_scope, branch_scope=branch_id, show_summary=show_summary,
+                           needs_project=needs_project,
                            tab=tab, ai_models=ai["models"], ai_default_model=ai["default_model"])
 
 

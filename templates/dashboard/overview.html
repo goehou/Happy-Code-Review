@@ -1,0 +1,96 @@
+<section class="tab-pane{{ ' active' if tab == 'overview' }}" data-pane="overview">
+  <h2 class="page-heading">仓库概览</h2>
+  <div class="overview-lead">
+    <div class="card" id="chart-activity">
+      <div class="card-head">{{ card_toggle('chart-activity', '近 40 天提交趋势') }}</div>
+      <div class="card-body chart-box" id="chart-activity-body">
+        <div class="chart-detail">
+          <div class="chart-total" id="actTotal"><b>{{ stats.commit_history | map(attribute='1') | sum }}</b> 次提交</div>
+          <div class="chart-toggle" role="group" aria-label="图表类型">
+            <button id="tgBar" type="button" class="btn" onclick="setChartType('bar')" aria-label="柱状图" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-bar"/></svg></button>
+            <button id="tgLine" type="button" class="btn active" onclick="setChartType('line')" aria-label="折线图" aria-pressed="true"><svg class="ic" aria-hidden="true"><use href="#i-line"/></svg></button>
+          </div>
+        </div>
+        <div id="activityChart"><noscript><p class="empty">启用 JavaScript 后可查看每日提交趋势。</p></noscript></div>
+      </div>
+    </div>
+    <dl class="stat-grid">
+      <div class="stat"><dt>项目</dt><dd>{{ stats.counts.projects }}</dd></div>
+      {% if show_summary %}<div class="stat"><dt>已扫描项目</dt><dd>{{ stats.counts.scanned }}</dd></div>{% endif %}
+      <div class="stat"><dt>已采集 Diff</dt><dd>{{ stats.counts.diffs }}</dd></div>
+      <div class="stat"><dt>单人最多提交</dt><dd>{{ top[0].cnt if top else 0 }}</dd></div>
+      {% if show_summary %}<div class="stat"><dt>语言种类</dt><dd>{{ stats.langs|length }}</dd></div>{% endif %}
+    </dl>
+  </div>
+
+  <div class="overview-detail{{ ' single' if not show_summary }}">
+    <div class="card" id="s-top">
+      <div class="card-head">{{ card_toggle('s-top', '最活跃贡献者') }}</div>
+      <div class="card-body" id="s-top-body"><table>
+        <thead><tr><th>排名</th><th>贡献者</th><th>提交数</th><th>活跃度</th></tr></thead>
+        <tbody>
+        {% set top_max = top[0].cnt if top else 1 %}
+        {% for t in top %}
+        <tr>
+          <td class="muted">{{ loop.index }}</td>
+          <td>{{ t.author_name or '-' }}<br><span class="muted">{{ t.author_email or '' }}</span></td>
+          <td class="measured">{{ t.cnt }}</td>
+          <td>
+            <div class="bar-wrap">
+              <div class="bar"><div class="bar-fill" style="width:{{ (t.cnt * 100 // top_max) if top_max else 0 }}%"></div></div>
+              <span class="bar-pct">{{ (t.cnt * 100 // top_max) if top_max else 0 }}%</span>
+            </div>
+          </td>
+        </tr>
+        {% else %}<tr><td colspan="4" class="empty">暂无数据</td></tr>{% endfor %}
+        </tbody>
+      </table></div>
+    </div>
+    {% if show_summary %}
+    {% set lang_total = stats.langs | map(attribute='1') | sum %}
+    {% set language_groups = stats.langs[:4] + ([['其他', stats.langs[4:] | map(attribute='1') | sum]] if stats.langs|length > 4 else []) %}
+    <div class="card" id="chart-lang">
+      <div class="card-head">{{ card_toggle('chart-lang', '语言分布') }}</div>
+      <div class="card-body chart-box" id="chart-lang-body">
+        {% if lang_total %}
+        <div class="chart-total"><b>{{ lang_total }}</b> 个文件</div>
+        <div class="lang-stack" aria-hidden="true">
+          {% for ext, cnt in language_groups %}<span class="lang-segment-{{ loop.index }}" style="--share: {{ cnt }}"></span>{% endfor %}
+        </div>
+        <ul class="lang-legend" id="langLegend">
+          {% for ext, cnt in language_groups %}
+          <li><span><span class="lang-key lang-segment-{{ loop.index }}" aria-hidden="true"></span>{{ ext }}</span><span>{{ cnt }} 个</span><span class="muted">{{ (cnt * 100 / lang_total) | round(1) }}%</span></li>
+          {% endfor %}
+        </ul>
+        {% else %}<p class="empty">暂无语言统计，仓库扫描完成后显示。</p>{% endif %}
+      </div>
+    </div>
+    {% endif %}
+  </div>
+
+  {% if show_summary %}
+  <div class="card" id="s6">
+    <div class="card-head">
+      {{ card_toggle('s6', '全语言统计') }}
+      <div class="head-tools">
+        {{ search_box('s6', '搜索语言后缀', '搜索语言统计') }}
+      </div>
+    </div>
+    <div class="card-body" id="s6-body"><table>
+      <thead><tr><th>语言(后缀)</th><th style="width:90px">文件数</th><th>占比</th></tr></thead>
+      <tbody>
+      {% for ext, cnt in stats.langs %}
+      <tr><td><code>{{ ext }}</code></td><td>{{ cnt }}</td>
+        <td>
+          <div class="bar-wrap">
+            <div class="bar"><div class="bar-fill" style="width:{{ (cnt * 100 // lang_total) if lang_total else 0 }}%"></div></div>
+            <span class="bar-pct">{{ (cnt * 100 / lang_total) | round(1) if lang_total else 0 }}%</span>
+          </div>
+        </td></tr>
+      {% else %}<tr><td colspan="3" class="empty">暂无数据</td></tr>{% endfor %}
+      <tr class="no-match" style="display:none"><td colspan="3" class="empty">无匹配结果</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+  {% endif %}
+</section>

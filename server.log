@@ -1,0 +1,51 @@
+ * Serving Flask app 'app'
+ * Debug mode: off
+2026-12-07 15:08:44,071 INFO [31m[1mWARNING: This is a development server. Do not use it in a production deployment. Use a production WSGI server instead.[0m
+ * Running on all addresses (0.0.0.0)
+ * Running on http://127.0.0.1:5000
+ * Running on http://10.102.139.84:5000
+2026-12-07 15:08:44,072 INFO [33mPress CTRL+C to quit[0m
+2026-12-07 15:08:50,430 ERROR ¿≠»°œÓƒø¡–±Ì ß∞‹ gitlab/company-gitlab: ('Connection aborted.', ConnectionResetError(10054, '‘∂≥Ã÷˜ª˙«ø∆»πÿ±’¡À“ª∏ˆœ÷”–µƒ¡¨Ω”°£', None, 10054, None))
+2026-12-07 15:08:50,852 ERROR ¿≠»°œÓƒø¡–±Ì ß∞‹ github/github-personal: 401 Client Error: Unauthorized for url: https://api.github.com/user/repos?affiliation=owner%2Ccollaborator&per_page=100&page=1
+2026-12-07 15:08:53,824 INFO 127.0.0.1 - - [07/Dec/2026 15:08:53] "GET /register HTTP/1.1" 200 -
+2026-12-07 15:08:53,897 INFO 127.0.0.1 - - [07/Dec/2026 15:08:53] "GET /register HTTP/1.1" 200 -
+2026-12-07 15:08:54,035 INFO 127.0.0.1 - - [07/Dec/2026 15:08:54] "GET /login HTTP/1.1" 200 -
+2026-12-07 15:08:54,149 INFO 127.0.0.1 - - [07/Dec/2026 15:08:54] "[32mGET / HTTP/1.1[0m" 302 -
+2026-12-07 15:08:58,179 INFO 127.0.0.1 - - [07/Dec/2026 15:08:58] "GET /register HTTP/1.1" 200 -
+2026-12-07 15:08:58,546 INFO 127.0.0.1 - - [07/Dec/2026 15:08:58] "[32mPOST /register HTTP/1.1[0m" 303 -
+2026-12-07 15:08:59,693 INFO 127.0.0.1 - - [07/Dec/2026 15:08:59] "GET / HTTP/1.1" 200 -
+2026-12-07 15:08:59,711 INFO 127.0.0.1 - - [07/Dec/2026 15:08:59] "GET /api/events HTTP/1.1" 200 -
+2026-12-07 15:14:06,860 INFO 127.0.0.1 - - [07/Dec/2026 15:14:06] "GET /health HTTP/1.1" 200 -
+2026-12-07 15:14:34,262 INFO 127.0.0.1 - - [07/Dec/2026 15:14:34] "[32mGET / HTTP/1.1[0m" 302 -
+2026-12-07 15:14:34,314 INFO 127.0.0.1 - - [07/Dec/2026 15:14:34] "GET /login HTTP/1.1" 200 -
+2026-12-07 15:14:34,505 INFO 127.0.0.1 - - [07/Dec/2026 15:14:34] "[33mGET /favicon.ico HTTP/1.1[0m" 404 -
+2026-12-07 15:14:42,890 INFO 127.0.0.1 - - [07/Dec/2026 15:14:42] "GET /register HTTP/1.1" 200 -
+2026-12-07 15:14:45,782 INFO 127.0.0.1 - - [07/Dec/2026 15:14:45] "GET /login HTTP/1.1" 200 -
+2026-12-07 15:14:57,913 INFO 127.0.0.1 - - [07/Dec/2026 15:14:57] "[32mPOST /login HTTP/1.1[0m" 303 -
+2026-12-07 15:14:58,404 INFO 127.0.0.1 - - [07/Dec/2026 15:14:58] "GET / HTTP/1.1" 200 -
+2026-12-07 15:14:58,512 INFO 127.0.0.1 - - [07/Dec/2026 15:14:58] "GET /api/contributors?branch=&project=&provider=&limit=500 HTTP/1.1" 200 -
+2026-12-07 15:15:10,442 INFO 127.0.0.1 - - [07/Dec/2026 15:15:10] "GET /login HTTP/1.1" 200 -
+2026-12-07 15:15:17,147 INFO 127.0.0.1 - - [07/Dec/2026 15:15:17] "[31m[1mPOST /login HTTP/1.1[0m" 401 -
+2026-12-07 15:15:35,437 INFO 127.0.0.1 - - [07/Dec/2026 15:15:35] "[32mPOST /login HTTP/1.1[0m" 303 -
+2026-12-07 15:15:35,523 INFO 127.0.0.1 - - [07/Dec/2026 15:15:35] "GET / HTTP/1.1" 200 -
+2026-12-07 15:15:35,703 INFO 127.0.0.1 - - [07/Dec/2026 15:15:35] "GET /api/contributors?branch=&project=&provider=&limit=500 HTTP/1.1" 200 -
+2026-12-07 15:15:40,603 INFO 127.0.0.1 - - [07/Dec/2026 15:15:40] "GET /manage/accounts HTTP/1.1" 200 -
+2026-12-07 15:15:47,157 INFO 127.0.0.1 - - [07/Dec/2026 15:15:47] "GET / HTTP/1.1" 200 -
+2026-12-07 15:15:47,247 INFO 127.0.0.1 - - [07/Dec/2026 15:15:47] "GET /api/contributors?branch=&project=&provider=&limit=500 HTTP/1.1" 200 -
+2026-12-07 15:16:14,502 INFO 127.0.0.1 - - [07/Dec/2026 15:16:14] "GET /?tab=overview&provider=gitlab:company-gitlab&project= HTTP/1.1" 200 -
+2026-12-07 15:16:14,698 INFO 127.0.0.1 - - [07/Dec/2026 15:16:14] "GET /api/contributors?branch=&project=&provider=gitlab:company-gitlab&limit=500 HTTP/1.1" 200 -
+2026-12-07 15:16:25,918 INFO 127.0.0.1 - - [07/Dec/2026 15:16:25] "GET /?tab=overview&provider=gitlab:company-gitlab&project=gitlab:company-gitlab:8 HTTP/1.1" 200 -
+2026-12-07 15:16:25,996 INFO 127.0.0.1 - - [07/Dec/2026 15:16:25] "GET /api/contributors?branch=&project=gitlab:company-gitlab:8&provider=gitlab:company-gitlab&limit=500 HTTP/1.1" 200 -
+2026-12-07 15:16:39,353 INFO 127.0.0.1 - - [07/Dec/2026 15:16:39] "GET /?tab=overview&provider=gitlab:company-gitlab&project=gitlab:company-gitlab:114&branch= HTTP/1.1" 200 -
+2026-12-07 15:16:39,421 INFO 127.0.0.1 - - [07/Dec/2026 15:16:39] "GET /api/contributors?branch=&project=gitlab:company-gitlab:114&provider=gitlab:company-gitlab&limit=500 HTTP/1.1" 200 -
+2026-12-07 15:16:49,094 INFO 127.0.0.1 - - [07/Dec/2026 15:16:49] "GET /?tab=overview&provider=gitlab:company-gitlab&project=gitlab:company-gitlab:41&branch= HTTP/1.1" 200 -
+2026-12-07 15:16:49,193 INFO 127.0.0.1 - - [07/Dec/2026 15:16:49] "GET /api/contributors?branch=&project=gitlab:company-gitlab:41&provider=gitlab:company-gitlab&limit=500 HTTP/1.1" 200 -
+2026-12-07 15:16:59,676 INFO 127.0.0.1 - - [07/Dec/2026 15:16:59] "GET /?tab=overview&provider=gitlab:company-gitlab&project=gitlab:company-gitlab:42&branch= HTTP/1.1" 200 -
+2026-12-07 15:16:59,765 INFO 127.0.0.1 - - [07/Dec/2026 15:16:59] "GET /api/contributors?branch=&project=gitlab:company-gitlab:42&provider=gitlab:company-gitlab&limit=500 HTTP/1.1" 200 -
+2026-12-07 15:17:25,630 INFO 127.0.0.1 - - [07/Dec/2026 15:17:25] "GET /?tab=commits&provider=gitlab:company-gitlab&project=gitlab:company-gitlab:111&branch= HTTP/1.1" 200 -
+2026-12-07 15:17:25,722 INFO 127.0.0.1 - - [07/Dec/2026 15:17:25] "GET /api/contributors?branch=&project=gitlab:company-gitlab:111&provider=gitlab:company-gitlab&limit=500 HTTP/1.1" 200 -
+2026-12-07 15:23:51,638 ERROR ¿≠»°œÓƒø¡–±Ì ß∞‹ gitlab/company-gitlab: ('Connection aborted.', ConnectionResetError(10054, '‘∂≥Ã÷˜ª˙«ø∆»πÿ±’¡À“ª∏ˆœ÷”–µƒ¡¨Ω”°£', None, 10054, None))
+2026-12-07 15:23:52,190 ERROR ¿≠»°œÓƒø¡–±Ì ß∞‹ github/github-personal: 401 Client Error: Unauthorized for url: https://api.github.com/user/repos?affiliation=owner%2Ccollaborator&per_page=100&page=1
+2026-12-07 15:24:46,386 INFO 127.0.0.1 - - [07/Dec/2026 15:24:46] "[32mGET /login HTTP/1.1[0m" 302 -
+2026-12-07 15:24:46,960 INFO 127.0.0.1 - - [07/Dec/2026 15:24:46] "GET / HTTP/1.1" 200 -
+2026-12-07 15:24:47,136 INFO 127.0.0.1 - - [07/Dec/2026 15:24:47] "GET /api/contributors?branch=&project=&provider=&limit=500 HTTP/1.1" 200 -

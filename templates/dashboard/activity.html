@@ -1,0 +1,172 @@
+<section class="tab-pane{{ ' active' if tab == 'pushes' }}" data-pane="pushes">
+  <h2 class="page-heading">推送记录</h2>
+  <div class="card" id="s1">
+    <div class="card-head">
+      {{ card_toggle('s1', '最近推送') }}
+      <div class="head-tools">
+        {{ search_box('s1', '搜索提交者、项目或内容', '搜索推送记录') }}
+      </div>
+    </div>
+    <div class="card-body" id="s1-body"><table class="records" role="table">
+      <thead><tr><th>时间</th><th>提交者</th><th>项目与分支</th><th>提交内容</th></tr></thead>
+      <tbody>
+      {% for p in pushes %}
+      <tr data-platform="{{ p.platform or '' }}">
+        <td class="muted" data-label="时间">{{ p.received_at[:19].replace('T',' ') }}</td>
+        <td data-label="提交者">{{ p.user_name or '-' }}<br><span class="muted">{{ p.user_email or '' }}</span></td>
+        <td class="wide" data-label="项目与分支"><a href="{{ p.project_web_url | http_url }}">{{ p.project_name }}</a><br><code>{{ (p.ref or '').replace('refs/heads/','') }}</code> {{ p.total_commits }} 次提交</td>
+        <td class="wide" data-label="提交内容">
+          {% set commits = p.commits_json | from_json %}
+          {% for c in commits %}
+            <div class="push-commit">
+              <div class="msg">{{ (c.message or '').split('\n')[0] }}</div>
+              <div class="muted">{{ (c.author or {}).name }} <a href="{{ c.url | http_url }}" target="_blank" rel="noopener noreferrer" aria-label="打开提交 {{ (c.id or '')[:8] }}">{{ (c.id or '')[:8] or '打开提交' }}</a></div>
+              {% if c.added or c.modified or c.removed %}
+              <div class="muted">
+                {% for f in c.added %}<span class="add">+{{ f }}</span> {% endfor %}
+                {% for f in c.modified %}<span class="mod">~{{ f }}</span> {% endfor %}
+                {% for f in c.removed %}<span class="del">-{{ f }}</span> {% endfor %}
+              </div>
+              {% endif %}
+            </div>
+          {% endfor %}
+        </td>
+      </tr>
+      {% else %}<tr><td colspan=4 class="empty">暂无推送事件。配置 Push webhook 后会实时出现。</td></tr>{% endfor %}
+      <tr class="no-match" style="display:none"><td colspan="4" class="empty">无匹配结果</td></tr>
+      </tbody>
+    </table>{{ pagination('pushes', 'pushes', '推送') }}</div>
+  </div>
+</section>
+
+<!-- ============ 代码库 ============ -->
+<section class="tab-pane{{ ' active' if tab == 'repos' }}" data-pane="repos">
+  <h2 class="page-heading">代码库</h2>
+  <div class="card" id="s2">
+    <div class="card-head">
+      {{ card_toggle('s2', '仓库列表') }}
+      <div class="head-tools">
+        {{ search_box('s2', '搜索项目名', '搜索代码库') }}
+      </div>
+    </div>
+    <div class="card-body" id="s2-body"><table class="records" role="table">
+      <thead><tr><th>项目</th><th>分支</th><th>可见性</th><th>最后活动</th><th>链接</th><th>操作</th></tr></thead>
+      <tbody>
+      {% for p in projects %}
+      <tr data-platform="{{ p.platform or '' }}">
+        <td class="wide">{{ p.path_with_namespace or p.name }} <span class="platform-badge {{ p.platform }}">{{ p.platform or '?' }}</span></td>
+        <td data-label="分支"><code>{{ (p.default_branch or '-') if p.can_manage else '-' }}</code></td>
+        <td data-label="可见性">{{ p.visibility or '-' }}</td>
+        <td class="muted" data-label="最后活动">{{ (p.last_activity_at or '')[:19].replace('T',' ') if p.can_manage else '-' }}</td>
+        <td data-label="链接"><a href="{{ p.web_url | http_url }}" target="_blank" rel="noopener noreferrer">打开仓库</a></td>
+        <td class="btn-row">
+          <a class="btn" href="{{ url_for('dashboard', project=p.id, provider=scope or none, tab='commits') }}">分支变动</a>
+          {% if p.can_manage %}
+          <a class="btn" href="{{ url_for('project_members', project_id=p.id) }}">成员与权限</a>
+          <button class="btn ai" data-review="project" data-id="{{ p.id }}" data-title="{{ p.path_with_namespace or p.name }}"><svg class="ic" aria-hidden="true"><use href="#i-spark"/></svg>对话审阅</button>
+          {% endif %}
+        </td>
+      </tr>
+      {% else %}<tr><td colspan=6 class="empty">暂无可查看的项目。</td></tr>{% endfor %}
+      <tr class="no-match" style="display:none"><td colspan="6" class="empty">无匹配结果</td></tr>
+      </tbody>
+    </table>{{ pagination('projects', 'repos', '代码库') }}</div>
+  </div>
+
+  {% if show_summary %}
+  <div class="card" id="s4">
+    <div class="card-head">
+      {{ card_toggle('s4', '代码扫描汇总') }}
+      <div class="head-tools">
+        {{ search_box('s4', '搜索项目名', '搜索代码汇总') }}
+      </div>
+    </div>
+    <div class="card-body" id="s4-body"><table class="records" role="table">
+      <thead><tr><th>项目</th><th>文件数</th><th>语言分布</th><th>扫描时间</th><th>操作</th></tr></thead>
+      <tbody>
+      {% for s in summaries %}
+      <tr data-pid="{{ s.project_id }}" data-pname="{{ s.project_name }}" data-platform="{{ s.platform or '' }}">
+        <td class="wide">{{ s.project_name }} <span class="platform-badge {{ s.platform }}">{{ s.platform or '?' }}</span></td>
+        <td data-label="文件数"><span class="badge green">{{ s.total_files }}</span></td>
+        <td class="muted" data-label="语言分布">
+          {% set langs = s.extensions_json | from_json %}
+          {% for ext, cnt in (langs.items() | sort(reverse=true, attribute='1'))[:5] %}
+            <span class="lang-count"><code>{{ ext }}</code> {{ cnt }}</span>
+          {% endfor %}
+          {% if langs|length > 5 %}+{{ langs|length - 5 }}种{% endif %}
+        </td>
+        <td class="muted" data-label="扫描时间">{{ (s.scanned_at or '')[:16].replace('T',' ') or '未扫描' }}</td>
+        <td class="btn-row"><button class="btn ai" data-review="project" data-id="{{ s.project_id }}" data-title="{{ s.project_name }}"><svg class="ic" aria-hidden="true"><use href="#i-spark"/></svg>审阅</button></td>
+      </tr>
+      {% else %}<tr><td colspan=5 class="empty">暂无扫描结果，等待下一轮同步。</td></tr>{% endfor %}
+      <tr class="no-match" style="display:none"><td colspan="5" class="empty">无匹配结果</td></tr>
+      </tbody>
+    </table>{{ pagination('summaries', 'repos', '代码汇总') }}</div>
+  </div>
+  {% endif %}
+</section>
+
+<!-- ============ 提交 ============ -->
+<section class="tab-pane{{ ' active' if tab == 'commits' }}" data-pane="commits">
+  <h2 class="page-heading">提交记录</h2>
+  <div class="card" id="s5">
+    <div class="card-head">
+      {{ card_toggle('s5', '提交扫描') }}
+      <div class="head-tools">
+        {{ search_box('s5', '搜索提交者、项目或标题', '搜索提交扫描') }}
+        <button type="button" class="btn" id="refreshDiffsBtn"{% if not g.dashboard_admin %} hidden{% endif %} onclick="refreshDiffs()"><svg class="ic" aria-hidden="true"><use href="#i-refresh"/></svg>刷新</button>
+      </div>
+    </div>
+    <div class="card-body" id="s5-body">
+      <ul class="commit-ledger" role="list" aria-label="提交记录">
+        {% for d in diffs %}
+        <li class="commit-entry" data-platform="{{ d.platform or '' }}">
+          <div>
+            <div class="ledger-title">{{ (d.title or '无标题')[:80] }}</div>
+            <div class="ledger-meta">
+              <span class="commit-project">{{ d.project_name or '-' }}</span>
+              {% if d.platform %}<span class="platform-badge">{{ d.platform }}</span>{% endif %}
+            </div>
+            <div class="ledger-meta muted">
+              <span>{{ d.author_name or '-' }}{% if d.author_email %} <span class="member-email">{{ d.author_email }}</span>{% endif %}</span>
+              {% set committed = d.committed_date or d.authored_date or d.fetched_at %}
+              {% if committed %}<time class="measured" datetime="{{ committed }}">{{ committed[:16].replace('T', ' ') }}</time>{% endif %}
+            </div>
+          </div>
+          <div class="ledger-changes">
+            {% if d.diff_detail %}
+              <div><span class="add">+{{ d.total_additions }}</span> <span class="del">-{{ d.total_deletions }}</span> <span class="muted">{{ d.files_changed }} 个文件</span></div>
+              {% set detail = d.diff_detail | from_json %}
+              {% for f in detail[:3] %}
+              <div class="muted"><code>{{ f.extension }}</code> {{ (f.path.split('/')|last)[:24] }} <span class="add">+{{ f.additions }}</span> <span class="del">-{{ f.deletions }}</span></div>
+              {% endfor %}
+              {% if detail|length > 3 %}<div class="muted">另有 {{ detail|length - 3 }} 个文件</div>{% endif %}
+            {% else %}
+              <span class="muted">等待补抓 Diff</span>
+            {% endif %}
+          </div>
+          <div class="ledger-actions">
+            <button type="button" class="btn" data-diff="{{ d.commit_id }}"><svg class="ic" aria-hidden="true"><use href="#i-file"/></svg>详情</button>
+            <button type="button" class="btn ai" data-review="commit" data-id="{{ d.commit_id }}" data-title="{{ (d.title or '')[:40] }}"><svg class="ic" aria-hidden="true"><use href="#i-spark"/></svg>审阅</button>
+          </div>
+        </li>
+        {% else %}<li class="empty">暂无提交扫描数据。</li>{% endfor %}
+        <li class="no-match empty" style="display:none">无匹配结果</li>
+      </ul>
+      {{ pagination('diffs', 'commits', '提交扫描') }}
+    </div>
+  </div>
+
+  <div class="card" id="s3">
+    <div class="card-head">
+      {{ card_toggle('s3', '贡献者提交') }}
+      <div class="head-tools">
+        {{ search_box('s3', '搜索提交或项目', '搜索贡献者提交') }}
+      </div>
+    </div>
+    <div class="card-body table-inset" id="s3-body">
+      <select id="contribSelect" aria-label="选择贡献者"><option value="">正在加载贡献者…</option></select>
+      <div id="contribInline"><div class="empty" id="contribInlineHint">选择一个贡献者查看其最近提交</div><div class="no-match" style="display:none"><div class="empty">无匹配结果</div></div></div>
+    </div>
+  </div>
+</section>
