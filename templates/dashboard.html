@@ -213,6 +213,29 @@ nav select:focus{outline:none;border-color:var(--accent2)}
 .platform-badge.gitlab{background:#fc6d26;color:#fff}
 .platform-badge.github{background:#30363d;color:#fff}
 .platform-badge.gitee{background:#c71d23;color:#fff}
+.access-main{max-width:880px}
+.access-login{max-width:480px;margin:32px auto}
+.access-body{padding:18px}
+.access-body h2{margin:0 0 14px;font-size:17px}
+.access-row,.scope-form,.account-nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.account-nav{margin-left:auto}
+.account-nav form,.access-row form{margin:0}
+.scope-form{margin-left:auto}
+.scope-form select{max-width:min(220px,74vw);min-height:44px}
+nav .scope-form select:focus-visible{outline:2px solid var(--accent2);outline-offset:2px}
+#refreshDiffsBtn[hidden]{display:none}
+.access-row:not(:last-child){margin-bottom:12px}
+.access-field{display:flex;flex-direction:column;gap:4px;max-width:100%}
+.access-field input,.access-field select{font:inherit;color:var(--text);background:var(--card2);border:1px solid var(--border);padding:8px 10px;width:100%;min-height:44px}
+.access-body form,.access-body li{margin-bottom:10px}
+.access-body .btn,.scope-form .btn,.account-nav .btn{min-height:44px}
+.access-body .notice{margin:10px 0;color:var(--accent2)}
+.access-body .error{color:var(--red)}
+.access-body fieldset{margin:0 0 12px;border:1px solid var(--border);padding:8px 12px}
+.branch-checks{display:flex;gap:0 16px;flex-wrap:wrap;max-height:230px;overflow:auto}
+.branch-checks label{display:inline-flex;align-items:center;gap:6px;min-height:44px;overflow-wrap:anywhere}
+.member-email{overflow-wrap:anywhere}
+.chart-row.single{grid-template-columns:1fr}
 </style>
 </head>
 <body>
@@ -234,6 +257,11 @@ nav select:focus{outline:none;border-color:var(--accent2)}
 <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol>
 </defs></svg>
 
+{% macro csrf_field() %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+{% endmacro %}
+{% set status_labels = {'pending':'待审批','approved':'已加入','rejected':'未通过'} %}
+
 <header>
   <div class="brand">
     <div class="logo"><svg class="ic"><use href="#i-activity"/></use></svg></div>
@@ -242,25 +270,168 @@ nav select:focus{outline:none;border-color:var(--accent2)}
       <div class="sub">多平台提交监控 · AI 代码审阅</div>
     </div>
   </div>
+  {% if not access_view %}
   <div class="header-stats">
     <div class="hstat"><b>{{ stats.counts.projects }}</b><span>项目</span></div>
     <div class="hstat"><b>{{ stats.counts.diffs }}</b><span>提交扫描</span></div>
     <div class="hstat"><b>{{ top[0].cnt if top else 0 }}</b><span>最高个人提交</span></div>
   </div>
+  {% endif %}
+  {% if access_view != 'login' %}
+  <div class="account-nav">
+    {% if access_view %}<a class="btn" href="{{ url_for('dashboard') }}">返回看板</a>{% endif %}
+    {% if g.dashboard_admin %}
+      <a class="btn" href="{{ url_for('site_accounts') }}">账号管理</a>
+    {% else %}
+      <a class="btn" href="{{ url_for('join_project') }}">申请加入项目</a>
+    {% endif %}
+    <span class="muted member-email">{{ '站点管理员' if g.dashboard_admin else g.user.email }}</span>
+    <form method="post" action="{{ url_for('logout') }}">{{ csrf_field() }}<button class="btn" type="submit">退出</button></form>
+  </div>
+  {% endif %}
 </header>
+
+{% if access_view %}
+<main class="access-main">
+  {% if access_view == 'login' %}
+    <section class="card access-login access-body">
+      <h2>登录看板</h2>
+      {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+      <form method="post" action="{{ url_for('login') }}">
+        {{ csrf_field() }}
+        <p><label class="access-field">邮箱或管理员账号<input name="account" required maxlength="254" autocomplete="username"></label></p>
+        <p><label class="access-field">密码<input name="password" type="password" required maxlength="128" autocomplete="current-password"></label></p>
+        <button class="btn ai" type="submit">登录</button>
+      </form>
+    </section>
+  {% else %}
+    {% for message in get_flashed_messages() %}<p class="card access-body notice" role="status">{{ message }}</p>{% endfor %}
+  {% endif %}
+
+  {% if access_view == 'accounts' %}
+    <section class="card access-body">
+      <h2>创建个人账号</h2>
+      <form method="post" class="access-row">
+        {{ csrf_field() }}<input type="hidden" name="action" value="create">
+        <label class="access-field">邮箱<input name="email" type="email" maxlength="254" required></label>
+        <label class="access-field">初始密码<input name="password" type="password" minlength="12" maxlength="128" required autocomplete="new-password"></label>
+        <button class="btn ai" type="submit">创建账号</button>
+      </form>
+      <p class="muted">在看板的「代码库」进入仓库的「成员与权限」指派项目管理人。</p>
+    </section>
+    <section class="card access-body">
+      <h2>账号状态</h2>
+      <table><thead><tr><th>邮箱</th><th>状态</th><th>操作</th></tr></thead><tbody>
+      {% for user in accounts %}
+        <tr><td class="member-email">{{ user.email }}</td><td>{{ '启用' if user.enabled else '停用' }}</td><td>
+          <form method="post">
+            {{ csrf_field() }}<input type="hidden" name="user_id" value="{{ user.id }}">
+            <button class="btn" name="action" value="{{ 'disable' if user.enabled else 'enable' }}">{{ '停用' if user.enabled else '启用' }}</button>
+          </form>
+        </td></tr>
+      {% else %}<tr><td colspan="3" class="empty">暂无个人账号</td></tr>{% endfor %}
+      </tbody></table>
+    </section>
+  {% elif access_view == 'join' %}
+    <section class="card access-body">
+      <h2>申请加入项目</h2>
+      <form method="get" class="access-row">
+        <label class="access-field">项目管理人邮箱<input name="manager" type="email" value="{{ entered_email }}" required maxlength="254"></label>
+        <button class="btn" type="submit">查找项目</button>
+      </form>
+      {% if entered_email %}
+        {% if matches %}
+        <form method="post" class="access-row">
+          {{ csrf_field() }}<input type="hidden" name="manager" value="{{ entered_email }}">
+          <div class="access-field"><label for="joinProjectId">项目</label><select id="joinProjectId" name="project_id" required>
+            {% for candidate in matches %}<option value="{{ candidate.id }}">{{ candidate.name }}</option>{% endfor %}
+          </select></div>
+          <button class="btn ai" type="submit">提交入组申请</button>
+        </form>
+        {% else %}<p class="muted">未找到该邮箱负责的项目。</p>{% endif %}
+      {% endif %}
+    </section>
+    <section class="card access-body">
+      <h2>我的申请</h2>
+      <ul>{% for item in applications %}<li>{{ item.name }} · {{ status_labels[item.status] }}</li>
+        {% else %}<li class="muted">暂无申请</li>{% endfor %}</ul>
+    </section>
+  {% elif access_view == 'members' %}
+    <section class="card access-body">
+      <h2>{{ project.path_with_namespace or project.name or project.id }} · 成员与权限</h2>
+      {% if g.dashboard_admin %}
+      <form method="post" class="access-row">
+        {{ csrf_field() }}
+        <div class="access-field"><label for="projectManagerId">项目管理人</label><select id="projectManagerId" name="user_id" required>
+          <option value="">选择已启用账号</option>
+          {% for user in accounts %}<option value="{{ user.id }}">{{ user.email }}</option>{% endfor %}
+        </select></div>
+        <button class="btn ai" name="action" value="manager">设为管理人</button>
+      </form>
+      {% endif %}
+      <form method="post" class="access-row">
+        {{ csrf_field() }}
+        <label class="access-field">开发者邮箱<input name="email" type="email" maxlength="254" required></label>
+        <button class="btn ai" name="action" value="add">添加开发者</button>
+      </form>
+    </section>
+    <section class="card access-body">
+      <h2>待审批申请</h2>
+      {% for user in pending %}
+        <form method="post" class="access-row">
+          {{ csrf_field() }}<input type="hidden" name="user_id" value="{{ user.id }}">
+          <span class="member-email">{{ user.email }}</span>
+          <button class="btn ai" name="action" value="approve">批准</button>
+          <button class="btn" name="action" value="reject">拒绝</button>
+        </form>
+      {% else %}<p class="muted">暂无待审批申请</p>{% endfor %}
+    </section>
+    <section class="card access-body">
+      <h2>成员和可见分支</h2>
+      {% for user in members %}
+        <form method="post" aria-label="{{ user.email }}的项目权限">
+          {{ csrf_field() }}<input type="hidden" name="user_id" value="{{ user.id }}">
+          <fieldset>
+            <legend class="member-email">{{ user.email }} · {{ '管理人' if user.role == 'manager' else '开发者' }}{{ ' · 已停用' if not user.enabled }}</legend>
+            {% if user.role == 'developer' %}
+              {% if branches %}<div class="branch-checks">
+                {% for b in branches %}<label><input type="checkbox" name="branch_id" value="{{ b.id }}"{{ ' checked' if (user.id,b.id) in assigned }}>{{ b.name }}</label>{% endfor %}
+              </div>{% else %}<p class="muted">暂无可授权的分支。</p>{% endif %}
+              <button class="btn ai" name="action" value="grant">保存分支权限</button>
+            {% else %}<p class="muted">可查看该项目的全部分支。</p>{% endif %}
+            {% if g.dashboard_admin or user.role == 'developer' %}<button class="btn" name="action" value="remove">移除成员</button>{% endif %}
+          </fieldset>
+        </form>
+      {% else %}<p class="muted">暂无成员</p>{% endfor %}
+    </section>
+  {% endif %}
+</main>
+<script>
+for(const key of ['ai_sessions','ai_history','ai_current']) { try { localStorage.removeItem(key); } catch(e) {} }
+addEventListener('pageshow', event => { if(event.persisted) location.reload(); });
+</script>
+{% else %}
 <nav>
   <button class="tab{{ ' active' if tab == 'overview' }}" data-tab="overview">📊 概览</button>
   <button class="tab{{ ' active' if tab == 'pushes' }}" data-tab="pushes">📥 推送</button>
   <button class="tab{{ ' active' if tab == 'repos' }}" data-tab="repos">📦 代码库</button>
   <button class="tab{{ ' active' if tab == 'commits' }}" data-tab="commits">🔍 提交</button>
-  <form class="nav-right" action="{{ url_for('dashboard') }}" method="get">
+  <form class="scope-form" action="{{ url_for('dashboard') }}" method="get">
     <input type="hidden" name="tab" id="filterTab" value="{{ tab }}">
-    <select id="platformSelect" name="provider" aria-label="筛选仓库实例" onchange="this.form.submit()">
+    <select id="platformSelect" name="provider" aria-label="筛选仓库实例" onchange="this.form.project.value='';this.form.branch.value='';this.form.requestSubmit()">
       <option value="">全部实例</option>
       {% for p in providers %}
       {% set value = p.platform ~ ':' ~ p.instance_name %}
       <option value="{{ value }}"{{ ' selected' if scope == value }}>{{ p.instance_name }} ({{ p.platform }})</option>
       {% endfor %}
+    </select>
+    <select name="project" aria-label="筛选项目" onchange="this.form.branch.value='';this.form.requestSubmit()">
+      <option value="">全部项目</option>
+      {% for project in project_choices %}<option value="{{ project.id }}"{{ ' selected' if project_scope == project.id }}>{{ project.name }}</option>{% endfor %}
+    </select>
+    <select name="branch" aria-label="筛选分支" onchange="this.form.requestSubmit()">
+      <option value="">{{ '全部分支' if project_scope else '先选择项目' }}</option>
+      {% for branch in branch_choices %}<option value="{{ branch.id }}"{{ ' selected' if branch_scope == branch.id }}>{{ branch.name }}{{ '（已删除）' if branch.deleted_at }}</option>{% endfor %}
     </select>
     <noscript><button class="btn" type="submit">筛选</button></noscript>
   </form>
@@ -270,9 +441,9 @@ nav select:focus{outline:none;border-color:var(--accent2)}
 {% set page = pages[name] %}
 {% if page.number > 1 or page.more %}
 <div class="pagination" role="group" aria-label="{{ label }}分页">
-  {% if page.number > 1 %}<a class="btn" href="{{ url_for('dashboard', provider=scope or none, tab=panel, **{name: page.number - 1}) }}">上一页</a>{% endif %}
+  {% if page.number > 1 %}<a class="btn" href="{{ url_for('dashboard', provider=scope or none, project=project_scope or none, branch=branch_scope, tab=panel, **{name: page.number - 1}) }}">上一页</a>{% endif %}
   <span class="muted">第 {{ page.number }} 页</span>
-  {% if page.more %}<a class="btn" href="{{ url_for('dashboard', provider=scope or none, tab=panel, **{name: page.number + 1}) }}">下一页</a>{% endif %}
+  {% if page.more %}<a class="btn" href="{{ url_for('dashboard', provider=scope or none, project=project_scope or none, branch=branch_scope, tab=panel, **{name: page.number + 1}) }}">下一页</a>{% endif %}
 </div>
 {% endif %}
 {% endmacro %}
@@ -281,13 +452,13 @@ nav select:focus{outline:none;border-color:var(--accent2)}
 <section class="tab-pane{{ ' active' if tab == 'overview' }}" data-pane="overview">
   <div class="stat-grid">
     <div class="stat"><b>{{ stats.counts.projects }}</b><span>项目</span></div>
-    <div class="stat"><b>{{ stats.counts.scanned }}</b><span>已扫描</span></div>
+    {% if show_summary %}<div class="stat"><b>{{ stats.counts.scanned }}</b><span>已扫描</span></div>{% endif %}
     <div class="stat"><b>{{ stats.counts.diffs }}</b><span>提交 diff</span></div>
     <div class="stat"><b>{{ top[0].cnt if top else 0 }}</b><span>最活跃提交</span></div>
-    <div class="stat"><b>{{ stats.langs|length }}</b><span>语言种类</span></div>
+    {% if show_summary %}<div class="stat"><b>{{ stats.langs|length }}</b><span>语言种类</span></div>{% endif %}
   </div>
 
-  <div class="chart-row">
+  <div class="chart-row{{ ' single' if not show_summary }}">
     <!-- 近 40 天提交活动 -->
     <div class="card" id="chart-activity">
       <div class="card-head" onclick="toggleCard(this)"><h2>📈 提交趋势(近 40 天)</h2><span class="chev">▼</span></div>
@@ -295,6 +466,7 @@ nav select:focus{outline:none;border-color:var(--accent2)}
         <button id="tgBar" type="button" class="active" onclick="setChartType('bar')" title="柱状图"><svg class="ic"><use href="#i-bar"/></use></button>
         <button id="tgLine" type="button" onclick="setChartType('line')" title="折线图"><svg class="ic"><use href="#i-line"/></use></button>
       </div></div><div id="activityChart"></div></div></div></div>
+    {% if show_summary %}
     <!-- 语言占比环形图 -->
     <div class="card" id="chart-lang">
       <div class="card-head" onclick="toggleCard(this)"><h2>🎨 语言分布</h2><span class="chev">▼</span></div>
@@ -302,6 +474,7 @@ nav select:focus{outline:none;border-color:var(--accent2)}
         <div class="donut-wrap"><div id="langDonut"></div><div class="donut-legend" id="langLegend"></div></div>
       </div></div>
     </div>
+    {% endif %}
   </div>
 
   <!-- 🏆 最活跃贡献者 (新表,复用后端已传的 top 数据) -->
@@ -328,6 +501,7 @@ nav select:focus{outline:none;border-color:var(--accent2)}
     </table></div>
   </div>
 
+  {% if show_summary %}
   <!-- ⑥ 全语言统计 (美化:百分比+渐变条) -->
   <div class="card" id="s6">
     <div class="card-head" onclick="toggleCard(this)"><h2>全语言统计</h2><div class="head-tools" onclick="event.stopPropagation()"><div class="search-wrap"><svg class="ic"><use href="#i-search"/></use></svg><input class="search-input" list="dl-s6" id="search-s6" placeholder="搜索 语言后缀..." aria-label="搜索语言统计"></div><datalist id="dl-s6"></datalist></div><span class="chev">▼</span></div>
@@ -348,6 +522,7 @@ nav select:focus{outline:none;border-color:var(--accent2)}
       </tbody>
     </table></div>
   </div>
+  {% endif %}
 </section>
 
 <!-- ============ 推送 ============ -->
@@ -397,18 +572,25 @@ nav select:focus{outline:none;border-color:var(--accent2)}
       {% for p in projects %}
       <tr data-platform="{{ p.platform or '' }}">
         <td>{{ p.path_with_namespace or p.name }} <span class="platform-badge {{ p.platform }}">{{ p.platform or '?' }}</span></td>
-        <td><code>{{ p.default_branch or '-' }}</code></td>
+        <td><code>{{ (p.default_branch or '-') if p.can_manage else '—' }}</code></td>
         <td>{{ p.visibility or '-' }}</td>
-        <td class="muted">{{ (p.last_activity_at or '')[:19].replace('T',' ') }}</td>
+        <td class="muted">{{ (p.last_activity_at or '')[:19].replace('T',' ') if p.can_manage else '—' }}</td>
         <td><a href="{{ p.web_url | http_url }}" target="_blank" rel="noopener noreferrer">打开 ↗</a></td>
-        <td class="btn-row"><button class="btn ai" data-review="project" data-id="{{ p.id }}" data-title="{{ p.path_with_namespace or p.name }}"><svg class="ic"><use href="#i-spark"/></use></svg>对话审阅</button></td>
+        <td class="btn-row">
+          <a class="btn" href="{{ url_for('dashboard', project=p.id, provider=scope or none, tab='commits') }}">分支变动</a>
+          {% if p.can_manage %}
+          <a class="btn" href="{{ url_for('project_members', project_id=p.id) }}">成员与权限</a>
+          <button class="btn ai" data-review="project" data-id="{{ p.id }}" data-title="{{ p.path_with_namespace or p.name }}"><svg class="ic"><use href="#i-spark"/></use></svg>对话审阅</button>
+          {% endif %}
+        </td>
       </tr>
-      {% else %}<tr><td colspan=6 class="empty">暂无项目。设置 GITLAB_TOKEN 后自动同步。</td></tr>{% endfor %}
+      {% else %}<tr><td colspan=6 class="empty">暂无可查看的项目。</td></tr>{% endfor %}
       <tr class="no-match" style="display:none"><td colspan="6" class="empty">无匹配结果</td></tr>
       </tbody>
     </table>{{ pagination('projects', 'repos', '代码库') }}</div>
   </div>
 
+  {% if show_summary %}
   <!-- ④ -->
   <div class="card" id="s4">
     <div class="card-head" onclick="toggleCard(this)"><h2>④ 全部代码库汇总(代码扫描)</h2><div class="head-tools" onclick="event.stopPropagation()"><div class="search-wrap"><svg class="ic"><use href="#i-search"/></use></svg><input class="search-input" list="dl-s4" id="search-s4" placeholder="搜索 项目名..." aria-label="搜索代码汇总"></div><datalist id="dl-s4"></datalist></div><span class="chev">▼</span></div>
@@ -434,13 +616,14 @@ nav select:focus{outline:none;border-color:var(--accent2)}
       </tbody>
     </table>{{ pagination('summaries', 'repos', '代码汇总') }}</div>
   </div>
+  {% endif %}
 </section>
 
 <!-- ============ 提交 ============ -->
 <section class="tab-pane{{ ' active' if tab == 'commits' }}" data-pane="commits">
   <!-- ⑤ -->
   <div class="card" id="s5">
-    <div class="card-head" onclick="toggleCard(this)"><h2>⑤ 别人最近提交扫描(实时 diff)</h2><div class="head-tools" onclick="event.stopPropagation()"><div class="search-wrap"><svg class="ic"><use href="#i-search"/></use></svg><input class="search-input" list="dl-s5" id="search-s5" placeholder="搜索 谁/项目/标题..." aria-label="搜索提交扫描"></div><datalist id="dl-s5"></datalist><button class="btn" id="refreshDiffsBtn" onclick="refreshDiffs()" title="刷新 diff"><svg class="ic"><use href="#i-refresh"/></use></button></div><span class="chev">▼</span></div>
+    <div class="card-head" onclick="toggleCard(this)"><h2>⑤ 别人最近提交扫描(实时 diff)</h2><div class="head-tools" onclick="event.stopPropagation()"><div class="search-wrap"><svg class="ic"><use href="#i-search"/></use></svg><input class="search-input" list="dl-s5" id="search-s5" placeholder="搜索 谁/项目/标题..." aria-label="搜索提交扫描"></div><datalist id="dl-s5"></datalist><button class="btn" id="refreshDiffsBtn"{% if not g.dashboard_admin %} hidden{% endif %} onclick="refreshDiffs()" title="刷新 diff"><svg class="ic"><use href="#i-refresh"/></use></button></div><span class="chev">▼</span></div>
     <div class="card-body"><table>
       <thead><tr><th>提交时间</th><th>谁</th><th>项目</th><th>标题</th><th>变更</th><th>操作</th></tr></thead>
       <tbody>
@@ -451,6 +634,7 @@ nav select:focus{outline:none;border-color:var(--accent2)}
         <td class="muted">{{ d.project_name or '-' }} <span class="platform-badge {{ d.platform }}">{{ d.platform or '?' }}</span></td>
         <td class="msg">{{ (d.title or '')[:80] }}</td>
         <td>
+          {% if not d.diff_detail %}<span class="muted">等待补抓 diff</span>{% else %}
           <span class="add">+{{ d.total_additions }}</span> <span class="del">-{{ d.total_deletions }}</span>
           <span class="muted">({{ d.files_changed }} 文件)</span>
           {% set detail = d.diff_detail | from_json %}
@@ -459,6 +643,7 @@ nav select:focus{outline:none;border-color:var(--accent2)}
             {% for f in detail[:3] %}<div><code>{{ f.extension }}</code> {{ (f.path.split('/')|last)[:24] }} <span class="add">+{{ f.additions }}</span> <span class="del">-{{ f.deletions }}</span></div>{% endfor %}
             {% if detail|length > 3 %}<div>... +{{ detail|length - 3 }} 文件</div>{% endif %}
           </div>
+          {% endif %}
           {% endif %}
         </td>
         <td class="btn-row">
@@ -556,6 +741,12 @@ nav select:focus{outline:none;border-color:var(--accent2)}
 </div>
 
 <script>
+for(const key of ['ai_sessions','ai_history','ai_current']) { try { localStorage.removeItem(key); } catch(e) {} }
+addEventListener('pageshow', event => { if(event.persisted) location.reload(); });
+const jsonHeaders = {'Content-Type':'application/json', 'X-CSRF-Token':{{ csrf_token() | tojson }}};
+const currentScope = {{ {'provider': scope, 'project': project_scope, 'branch': branch_scope or ''} | tojson }};
+function scopeQuery(extra = {}){ return new URLSearchParams({...currentScope, ...extra}); }
+
 // ---- 标签页切换 ----
 document.querySelectorAll('.tab').forEach(btn => {
   btn.addEventListener('click', () => {
@@ -760,25 +951,12 @@ function renderLangDonut(){
 renderActivityChart();
 renderLangDonut();
 
-let sessions = loadSessions();
-let currentSessionId = localStorage.getItem('ai_current') || (sessions[0] && sessions[0].id);
+let sessions = [];
+let currentSessionId;
 let pendingReply = null;
 
 function currentSession(){ return sessions.find(s => s.id === currentSessionId); }
 
-function loadSessions(){
-  try{
-    const saved = JSON.parse(localStorage.getItem('ai_sessions') || '[]');
-    if(Array.isArray(saved) && saved.length) return saved.filter(s => s && typeof s.id === 'string' && Array.isArray(s.messages));
-    const old = JSON.parse(localStorage.getItem('ai_history') || '[]');
-    if(Array.isArray(old) && old.length) return [{id:sessId(), title:(old[0].content||'新对话').slice(0,20), messages:old, updatedAt:Date.now()}];
-  }catch(e){}
-  return [];
-}
-function saveSessions(){
-  try{ localStorage.setItem('ai_sessions', JSON.stringify(sessions)); }
-  catch(e){ document.getElementById('aiHint').textContent = '无法保存对话到浏览器，当前页面仍可使用'; }
-}
 function sessId(){ return 'sess_'+Date.now().toString(36)+Math.random().toString(36).slice(2,6); }
 function createSession(){
   const s = {id:sessId(), title:'新对话', messages:[], updatedAt:Date.now()};
@@ -787,16 +965,12 @@ function createSession(){
 }
 function selectSession(s){
   currentSessionId = s.id;
-  localStorage.setItem('ai_current', s.id);
   hideSessionList();
   renderHistory();
 }
-selectSession(currentSession() || sessions[0] || createSession());
+selectSession(createSession());
 
-function newChat(){
-  selectSession(createSession());
-  saveSessions();
-}
+function newChat(){ selectSession(createSession()); }
 function showSessionList(){
   const list = document.getElementById('aiSessionList');
   list.innerHTML = '<div class="ai-sessions-head"><b>历史对话</b><button class="btn" onclick="hideSessionList()" title="返回"><svg class="ic"><use href="#i-x"/></use></svg></button></div>';
@@ -840,7 +1014,6 @@ function deleteSession(id){
   sessions = sessions.filter(s => s.id !== id);
   if(id === currentSessionId) selectSession(sessions[0] || createSession());
   else showSessionList();
-  saveSessions();
 }
 
 const sel = document.getElementById('aiModel');
@@ -894,7 +1067,7 @@ async function saveAISettings(){
     key: document.getElementById('aiSetKey').value
   };
   try{
-    const r = await fetch('/api/ai/config', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const r = await fetch('/api/ai/config', {method:'POST', headers:jsonHeaders, body:JSON.stringify(body)});
     const d = await r.json();
     if(!r.ok) throw new Error(d.error||('HTTP '+r.status));
     hint.textContent='✓ 已保存'; hint.className='ai-set-hint ok';
@@ -912,7 +1085,7 @@ async function scanAIModels(){
     key: document.getElementById('aiSetKey').value
   };
   try{
-    const r = await fetch('/api/ai/models/scan', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const r = await fetch('/api/ai/models/scan', {method:'POST', headers:jsonHeaders, body:JSON.stringify(body)});
     const d = await r.json();
     if(!r.ok) throw new Error(d.error||('HTTP '+r.status));
     hint.textContent='✓ 扫描到 '+d.models.length+' 个模型'; hint.className='ai-set-hint ok';
@@ -978,7 +1151,7 @@ function toggleAI(){
 function clearCtx(){
   const s = currentSession();
   if(s.context && s.messages.length) newChat();
-  else { delete s.context; renderHistory(); saveSessions(); }
+  else { delete s.context; renderHistory(); }
   document.getElementById('aiPanel').classList.remove('show');
   hideSessionList();
 }
@@ -989,7 +1162,6 @@ function reviewContext(type, id, title){
   const label = (type === 'project' ? '项目: ' : '提交: ') + title;
   s.context = {type, id, label};
   selectSession(s);
-  saveSessions();
   document.getElementById('aiPanel').classList.add('show');
   promptReview(type === 'project'
     ? '请审阅这个项目的整体代码结构、技术栈和代码质量,指出潜在问题和改进建议。'
@@ -1022,7 +1194,6 @@ async function sendChat(){
   aiEl.innerHTML = '<span class="spinner"></span><span class="muted">思考中...</span>';
   pendingReply = {session, element:aiEl};
   renderHistory();
-  saveSessions();
 
   const body = {
     message: msg,
@@ -1033,8 +1204,8 @@ async function sendChat(){
   };
   let full = '';
   try{
-    const resp = await fetch('/api/ai/chat', {
-      method:'POST', headers:{'Content-Type':'application/json'},
+    const resp = await fetch('/api/ai/chat?' + scopeQuery(), {
+      method:'POST', headers:jsonHeaders,
       body: JSON.stringify(body)
     });
     if(!resp.ok){ const e = await resp.json().catch(()=>({})); throw new Error(e.error||('HTTP '+resp.status)); }
@@ -1068,10 +1239,7 @@ async function sendChat(){
   }finally{
     pendingReply = null;
     document.getElementById('aiSend').disabled = false;
-    if(sessions.includes(session)){
-      session.updatedAt = Date.now();
-      saveSessions();
-    }
+    if(sessions.includes(session)) session.updatedAt = Date.now();
     if(session === currentSession()) box.scrollTop = box.scrollHeight;
   }
 }
@@ -1084,9 +1252,9 @@ async function openDiff(commitId){
   const btn = document.getElementById('diffReviewBtn');
   btn.onclick = () => { closeDiff(); reviewContext('commit', commitId, '详情'); };
   try{
-    const r = await fetch('/api/commits/'+encodeURIComponent(commitId)+'/diff');
+    const r = await fetch('/api/commits/'+encodeURIComponent(commitId)+'/diff?' + scopeQuery());
     const d = await r.json();
-    if(d.error) throw new Error(d.error);
+    if(!r.ok) throw new Error(d.error || ('HTTP '+r.status));
     document.getElementById('diffTitle').textContent = '完整 Diff';
     document.getElementById('diffMeta').textContent = '+'+d.total_additions+' / -'+d.total_deletions+' · '+d.files.length+' 文件';
     let html = '';
@@ -1132,12 +1300,11 @@ renderHistory();
 // ---- 贡献者下拉框 ----
 const contribSelect = document.getElementById('contribSelect');
 const contribInline = document.getElementById('contribInline');
-const providerScope = document.getElementById('platformSelect').value;
 let contributorRequest;
 
 async function loadContributors(){
   try{
-    const r = await fetch('/api/contributors?' + new URLSearchParams({provider:providerScope, limit:500}));
+    const r = await fetch('/api/contributors?' + scopeQuery({limit:500}));
     if(!r.ok) throw new Error('加载贡献者失败');
     const d = await r.json();
     contribSelect.innerHTML = '<option value="">— 选择贡献者 —</option>';
@@ -1166,7 +1333,7 @@ async function loadContributorCommits(offset = 0){
   if(more) more.disabled = true;
   if(!offset) contribInline.innerHTML = '<div class="empty"><span class="spinner"></span>加载中...</div>';
   try{
-    const query = new URLSearchParams({email, provider:providerScope, offset, limit:20, days:30});
+    const query = scopeQuery({email, offset, limit:20, days:30});
     const r = await fetch('/api/contributors/commits?' + query, {signal:controller.signal});
     const d = await r.json();
     if(!r.ok) throw new Error(d.error || '加载提交失败');
@@ -1220,7 +1387,7 @@ async function refreshDiffs(){
   btn.disabled = true;
   btn.innerHTML = '<span class="spinner"></span>刷新中...';
   try{
-    const r = await fetch('/api/commits/refresh-diffs', {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'});
+    const r = await fetch('/api/commits/refresh-diffs', {method:'POST', headers:jsonHeaders, body:'{}'});
     const d = await r.json();
     if(!r.ok) throw new Error(d.error||('HTTP '+r.status));
     btn.textContent = '已请求补抓';
@@ -1232,5 +1399,6 @@ async function refreshDiffs(){
   }
 }
 </script>
+{% endif %}
 </body>
 </html>

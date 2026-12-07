@@ -30,7 +30,7 @@ Python + Flask + SQLite,单文件 `app.py`。内网小团队零运维。
 - **Diff 详情弹窗**:点提交「详情」看完整逐行 diff(增删行高亮)
 - **AI 代码审阅**:
   - 每个项目 / 提交旁有「审阅」按钮,一键绑定上下文并打开 AI 对话面板
-  - 浮动面板支持多模型切换、多会话历史(本地持久化)、流式输出
+  - 浮动面板支持多模型切换、在当前页面切换会话和流式输出
   - 项目上下文 = 元信息 + 代码结构 + 文件树 + README + 最近提交
   - 提交上下文 = 元信息 + 完整 message + 完整 diff
 
@@ -87,7 +87,7 @@ cp providers.json.example providers.json
 cp .env.example .env
 ```
 
-设置 `DASHBOARD_PASSWORD` 或 `DASHBOARD_ADMIN_PASSWORD` 后才能打开看板。用户名分别为 `viewer` 和 `admin`，请使用不同的强密码。两种账号均可浏览和发起 AI 审阅，只有 `admin` 可以保存 AI 设置和扫描模型。`/webhook` 仍使用平台验签，`/health` 可供直接探测。
+设置 `DASHBOARD_ADMIN_PASSWORD` 和至少 32 个字符的 `DASHBOARD_SESSION_KEY`。可用 `python -c "import secrets; print(secrets.token_urlsafe(32))"` 生成会话密钥。站点管理员使用账号 `admin` 登录。正式部署使用 HTTPS，直接在本机用 HTTP 调试时将 `DASHBOARD_SECURE_COOKIE` 设为 `false`。`/webhook` 使用平台验签，`/health` 可直接探测。
 
 AI 审阅可选。上游地址由部署环境的 `AI_BASE_URL` 决定，管理员可在看板调整该地址对应的接口格式和 Key。
 
@@ -104,7 +104,8 @@ python app.py
 # Running on http://0.0.0.0:5000
 ```
 
-打开 `http://<本机IP>:5000`,「代码库」「代码汇总」应已自动同步。
+用 HTTPS 反代地址打开看板。在本机调试可以访问 `http://127.0.0.1:5000`。
+「代码库」「代码汇总」会在后台同步。
 配置 webhook 后,「最近推送」「提交扫描」实时出现。
 
 ### 5. 配置 Webhook(让推送实时到看板)
@@ -126,14 +127,23 @@ python app.py
 
 ---
 
+## 项目成员与分支权限
+
+1. 站点管理员在「账号管理」创建个人邮箱账号，初始密码由管理员通过安全渠道交给账号本人。留在站点管理会话时，从「代码库 → 成员与权限」为仓库指派管理人。
+2. 项目管理人登录后，可以在看板按项目和分支查看推送、提交和 diff。管理人可按开发者邮箱直接添加成员。开发者也可以从「申请加入项目」输入管理人邮箱，选中仓库并提交申请，由管理人批准。
+3. 新成员入组后，管理人在「成员与权限」勾选具体分支并保存。开发者只能查看所获分支的推送、提交、diff、贡献者统计和提交 AI 审阅。项目级代码汇总、项目 AI 上下文由项目管理人查看。撤销授权或移除成员后，新的请求立即使用变更后的权限。
+
+GitLab、GitHub、Gitee 首次按分支拉取最近 20 条提交，后续从上次确认的提交增量更新。项目管理人可回看已采集的删除分支。系统收到删除事件或同步发现分支消失时会撤销授权，重建后需要重新分配。建议启用 Push Webhook，因为分支在两次轮询之间删除并重建时，单靠分支列表无法识别这次变化。
+
 ## 配置项参考
 
 ### `.env`
 
 | 变量 | 默认 | 说明 |
 |---|---|---|
-| `DASHBOARD_PASSWORD` | — | `viewer` 登录密码，留空禁用此账号 |
-| `DASHBOARD_ADMIN_PASSWORD` | — | `admin` 登录密码，留空禁用此账号 |
+| `DASHBOARD_ADMIN_PASSWORD` | — | 站点管理账号 `admin` 的登录密码 |
+| `DASHBOARD_SESSION_KEY` | — | 至少 32 个字符的随机会话签名密钥 |
+| `DASHBOARD_SECURE_COOKIE` | `true` | HTTPS 会话 Cookie。仅在本机 HTTP 调试时设为 `false` |
 | `AI_BASE_URL` | — | 固定的 AI 服务地址，旧网页设置中的地址需要填写到这里 |
 | `AI_API_KEY` | — | 上游 API Key，网页中已保存的 Key 仅在地址匹配时继续使用 |
 | `AI_MODELS` | — | 逗号分隔的模型列表 |
@@ -167,7 +177,7 @@ python app.py
 | GET | `/api/projects/<id>/context` | 项目 AI 上下文 |
 | POST | `/api/ai/chat` | AI 对话(SSE 流式) |
 
-`/`、`/api/events` 和贡献者接口支持 `?provider=平台:实例名`。URL 中带有 `owner/repo` 的项目或提交标识可以整体做 URL 编码。旧的 `平台:实例:SHA` diff 地址在 SHA 仅对应一个仓库时仍可查询。
+`/`、`/api/events` 和贡献者接口支持 `provider`、`project` 和 `branch` 查询参数，`branch` 使用看板分支下拉框里的 ID。详情和提交 AI 审阅也可传入同样的范围。登录使用会话 Cookie，带登录态的 JSON `POST` 请求需要 `X-CSRF-Token`。URL 中带有 `owner/repo` 的项目或提交标识可以整体做 URL 编码。旧的 `平台:实例:SHA` diff 地址在可见范围内仅匹配一个仓库时仍可查询。
 
 ---
 
@@ -237,7 +247,7 @@ WantedBy=multi-user.target
 
 ### 从旧版本升级
 
-停下旧进程并备份 SQLite。给 `.env` 补充看板密码，使用网页 AI 设置的部署也需填写对应的 `AI_BASE_URL`。启动新版本时，应用会把 Gitee 数字项目 ID 和旧提交 ID 迁移为按仓库区分的 ID。迁移保留仍在库中的记录。以前已经被覆盖的仓库归属要靠下一轮同步补齐。需要回滚时恢复升级前的备份。
+停下旧进程并备份 SQLite。在 `.env` 设置站点管理密码和会话密钥，使用 AI 的部署需填写对应的 `AI_BASE_URL`。应用启动时迁移旧项目与提交标识，增加账号、成员、分支和授权关系。旧提交、推送和 diff 会保留。个人账号和项目角色由站点管理员补建，共享 `viewer` 与 HTTP Basic 登录已停用。首次同步会补齐可确定分支归属的提交，未确定归属的历史由项目管理人查看。需要回滚时恢复升级前的程序和 SQLite 备份。
 
 运行回归测试使用 `python -m unittest discover -s tests -v`。已有 Playwright 和 Chromium 时，同一命令也会检查浏览器中的会话切换。
 
@@ -246,7 +256,7 @@ WantedBy=multi-user.target
 - `providers.json` 和 `.env` 已在 `.gitignore`,**别提交真实 token**。
 - token 只给只读权限(GitLab `read_api`、GitHub `repo:read` 之类),别用 admin token。
 - 每个实例使用不同的 `webhook_secret`。密钥留空时，该实例的 Webhook 请求会被拒绝。
-- 通过 HTTPS 反代访问看板，保护 HTTP Basic 登录密码。Webhook 路径沿用各平台的密钥或签名校验。
+- 使用 HTTPS 反代访问看板，并在反代对 `/login` 设置登录频率限制。Webhook 继续使用各平台的密钥或签名。
 - SQLite 文件定期备份。
 
 ---

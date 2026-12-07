@@ -9,6 +9,8 @@ Happy Code Review — 自建 GitLab 监控 + AI 代码审阅
 """
 import hashlib
 import hmac
+import re
+import secrets
 import os
 import sqlite3
 import json
@@ -16,12 +18,14 @@ import threading
 import time
 import logging
 from contextlib import closing, contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from itertools import count
 from urllib.parse import urlsplit
 
-from flask import (Flask, request, jsonify, abort, g, render_template,
-                   Response, stream_with_context)
+from flask import (Flask, request, jsonify, abort, flash, g, redirect, render_template,
+                   Response, session, stream_with_context, url_for)
+from werkzeug.exceptions import HTTPException
+from werkzeug.security import check_password_hash, generate_password_hash
 from dotenv import load_dotenv
 import requests
 
@@ -31,8 +35,8 @@ POLL_MINUTES   = max(1, int(os.getenv("POLL_MINUTES", "15")))
 PORT           = int(os.getenv("PORT", "5000"))
 DB_PATH        = os.getenv("DB_PATH", "gitlab_monitor.db")
 VERIFY_SSL     = os.getenv("VERIFY_SSL", "true").lower() == "true"
-DASHBOARD_PASSWORD = os.getenv("DASHBOARD_PASSWORD", "")
 DASHBOARD_ADMIN_PASSWORD = os.getenv("DASHBOARD_ADMIN_PASSWORD", "")
+DASHBOARD_SESSION_KEY = os.getenv("DASHBOARD_SESSION_KEY", "")
 
 AI_BASE_URL = os.getenv("AI_BASE_URL", "").strip().rstrip("/")
 AI_API_KEY  = os.getenv("AI_API_KEY", "")
@@ -42,25 +46,120 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(mess
 log = logging.getLogger("gitlab-monitor")
 
 app = Flask(__name__)
+app.config.update(
+    SECRET_KEY=DASHBOARD_SESSION_KEY if len(DASHBOARD_SESSION_KEY) >= 32 else None,
+    PERMANENT_SESSION_LIFETIME=timedelta(hours=8),
+    SESSION_COOKIE_NAME="happy_review_session",
+    SESSION_COOKIE_SECURE=os.getenv("DASHBOARD_SECURE_COOKIE", "true").lower() != "false",
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    SESSION_REFRESH_EACH_REQUEST=False,
+)
 diff_requested = threading.Event()
+
+
+def admin_session_signature():
+    return hmac.new(app.secret_key.encode(), DASHBOARD_ADMIN_PASSWORD.encode(), hashlib.sha256).hexdigest()
+
+
+@app.template_global()
+def csrf_token():
+    if "csrf" not in session:
+        session["csrf"] = secrets.token_urlsafe(32)
+    return session["csrf"]
+
+
+def matching_token(value, expected):
+    return bool(expected and isinstance(value, str) and hmac.compare_digest(value.encode(), expected.encode()))
 
 
 @app.before_request
 def authorize_dashboard():
-    if request.endpoint in (None, "webhook", "health"):
+    endpoint = request.endpoint
+    if endpoint in (None, "webhook", "health"):
         return
-    if not DASHBOARD_PASSWORD and not DASHBOARD_ADMIN_PASSWORD:
-        return jsonify(error="请在部署配置中设置看板密码"), 503
-    auth = request.authorization
-    user = auth.username if auth and auth.type == "basic" else None
-    expected = {"viewer": DASHBOARD_PASSWORD, "admin": DASHBOARD_ADMIN_PASSWORD}.get(user)
-    if not expected or not hmac.compare_digest((auth.password or "").encode(), expected.encode()):
-        return jsonify(error="请登录看板"), 401, {"WWW-Authenticate": 'Basic realm="Happy Code Review", charset="UTF-8"'}
-    g.dashboard_admin = user == "admin"
-    if request.endpoint in ("api_ai_config", "api_ai_config_save", "api_ai_models_scan") and not g.dashboard_admin:
-        return jsonify(error="仅管理员可操作 AI 设置"), 403
-    if request.method == "POST" and not request.is_json:
-        return jsonify(error="请使用 application/json"), 415
+    if not app.secret_key:
+        return jsonify(error="请配置至少 32 个字符的 DASHBOARD_SESSION_KEY"), 503
+    g.dashboard_admin = bool(DASHBOARD_ADMIN_PASSWORD and matching_token(session.get("admin"), admin_session_signature()))
+    g.user = None
+    if not g.dashboard_admin and "user_id" in session:
+        with db() as c:
+            g.user = c.execute("SELECT id, email FROM users WHERE id=? AND enabled=1 AND session_version=?",
+                               (session["user_id"], session.get("version"))).fetchone()
+        if g.user is None:
+            session.clear()
+    if endpoint != "login" and not (g.dashboard_admin or g.user):
+        if request.path.startswith("/api/"):
+            return jsonify(error="请登录看板"), 401
+        return redirect(url_for("login"))
+    if endpoint in ("site_accounts", "api_ai_config", "api_ai_config_save", "api_ai_models_scan", "api_refresh_diffs"):
+        if not g.dashboard_admin:
+            abort(403)
+    if request.method == "POST":
+        if request.path.startswith("/api/") and not request.is_json:
+            return jsonify(error="请使用 application/json"), 415
+        token = request.headers.get("X-CSRF-Token") if request.is_json else request.form.get("csrf_token")
+        if not matching_token(token, session.get("csrf")):
+            abort(403, description="页面会话已过期，请重新打开页面")
+
+
+@app.errorhandler(HTTPException)
+def api_error(error):
+    if request.path.startswith("/api/"):
+        response = error.get_response()
+        response.data = app.json.dumps({"error": error.description})
+        response.content_type = "application/json"
+        return response
+    return error
+
+
+@app.after_request
+def prevent_private_caching(response):
+    if request.endpoint not in ("health", "webhook"):
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Referrer-Policy"] = "no-referrer"
+    return response
+
+
+def access_page(view, **data):
+    return render_template("dashboard.html", access_view=view, **data)
+
+
+def normalized_email(value):
+    email = (value or "").strip().casefold()
+    return email if len(email) <= 254 and re.fullmatch(r"[^\s@]+@[^\s@]+", email) else None
+
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    if request.method == "GET":
+        if g.dashboard_admin or g.user:
+            return redirect(url_for("dashboard"))
+        return access_page("login")
+    account = request.form.get("account", "").strip()
+    password = request.form.get("password", "")
+    identity = None
+    if len(password) <= 128:
+        if account == "admin" and matching_token(password, DASHBOARD_ADMIN_PASSWORD):
+            identity = {"admin": admin_session_signature()}
+        elif email := normalized_email(account):
+            with db() as c:
+                user = c.execute("SELECT * FROM users WHERE email=? AND enabled=1", (email,)).fetchone()
+            if user and check_password_hash(user["password_hash"], password):
+                identity = {"user_id": user["id"], "version": user["session_version"]}
+    if identity is None:
+        return access_page("login", error="账号或密码不正确"), 401
+    session.clear()
+    session.permanent = True
+    session.update(identity)
+    csrf_token()
+    return redirect(url_for("dashboard"), code=303)
+
+
+@app.post("/logout")
+def logout():
+    session.clear()
+    return redirect(url_for("login"), code=303)
 
 
 def http_url(value):
@@ -89,6 +188,7 @@ def json_object():
 def db():
     with closing(sqlite3.connect(DB_PATH)) as conn, conn:
         conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys=ON")
         yield conn
 
 
@@ -185,9 +285,54 @@ def init_db():
                     c.execute(f"ALTER TABLE {table} ADD COLUMN {column} TEXT")
         c.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_push_delivery "
                   "ON push_events(platform, provider_instance, delivery_id)")
-        if c.execute("PRAGMA user_version").fetchone()[0] == 0:
+        version = c.execute("PRAGMA user_version").fetchone()[0]
+        if version == 0:
             migrate_repository_ids(c)
-            c.execute("PRAGMA user_version = 1")
+        if version < 2:
+            migrate_branch_access(c)
+            c.execute("PRAGMA user_version = 2")
+
+
+def migrate_branch_access(c):
+    # sqlite3.executescript would commit the open migration transaction.
+    schema = """
+        CREATE TABLE users (
+            id INTEGER PRIMARY KEY, email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL,
+            enabled INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN (0, 1)), session_version INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE TABLE project_members (
+            project_id TEXT NOT NULL REFERENCES projects(id), user_id INTEGER NOT NULL REFERENCES users(id),
+            role TEXT NOT NULL CHECK(role IN ('manager', 'developer')), PRIMARY KEY(project_id, user_id)
+        );
+        CREATE INDEX idx_project_members_user ON project_members(user_id, project_id);
+        CREATE TABLE join_requests (
+            project_id TEXT NOT NULL REFERENCES projects(id), user_id INTEGER NOT NULL REFERENCES users(id),
+            status TEXT NOT NULL CHECK(status IN ('pending', 'approved', 'rejected')),
+            reviewed_by INTEGER REFERENCES users(id), updated_at TEXT NOT NULL, PRIMARY KEY(project_id, user_id)
+        );
+        CREATE TABLE branches (
+            id INTEGER PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id), name TEXT NOT NULL,
+            head_sha TEXT, synced_sha TEXT, deleted_at TEXT, webhook_revision INTEGER NOT NULL DEFAULT 0,
+            UNIQUE(project_id, id)
+        );
+        CREATE UNIQUE INDEX idx_branches_active ON branches(project_id, name) WHERE deleted_at IS NULL;
+        CREATE TABLE branch_commits (
+            branch_id INTEGER NOT NULL REFERENCES branches(id), commit_id TEXT NOT NULL REFERENCES commits(id),
+            PRIMARY KEY(branch_id, commit_id)
+        );
+        CREATE INDEX idx_branch_commits_commit ON branch_commits(commit_id, branch_id);
+        CREATE TABLE branch_grants (
+            project_id TEXT NOT NULL, user_id INTEGER NOT NULL, branch_id INTEGER NOT NULL,
+            PRIMARY KEY(user_id, branch_id),
+            FOREIGN KEY(project_id, user_id) REFERENCES project_members(project_id, user_id) ON DELETE CASCADE,
+            FOREIGN KEY(project_id, branch_id) REFERENCES branches(project_id, id)
+        );
+        CREATE INDEX idx_branch_grants_branch ON branch_grants(branch_id);
+        ALTER TABLE push_events ADD COLUMN branch_id INTEGER REFERENCES branches(id);
+        CREATE INDEX idx_push_branch ON push_events(branch_id, id);
+    """
+    for statement in schema.strip().rstrip(";").split(";"):
+        c.execute(statement)
 
 
 def migrate_repository_ids(c):
@@ -225,12 +370,12 @@ def now_iso():
 # --------------------------------------------------------------------------- #
 #  Provider 适配层 —— 多平台 (GitLab / GitHub / Gitee)
 # --------------------------------------------------------------------------- #
-# ponytail: 不拆包, adapter 类都在本文件内; 一个基类 + 三个子类, 每家实现 7 个方法.
+# Provider 适配类共用平台分页与数据结构。
 # 配置从 providers.json 读; 不存在则回退 .env 单 GitLab 实例 (旧部署零改动).
 
 
 class Provider:
-    """平台适配基类. 子类实现 7 个方法, 返回统一内部结构."""
+    """平台适配基类，统一仓库、分支和提交数据。"""
     platform = ""
 
     def __init__(self, name, api_base, token, webhook_secret):
@@ -254,21 +399,62 @@ class Provider:
         params = dict(params or {})
         params["per_page"] = per_page
         out = []
+        previous = None
         for page in count(1):
             if max_pages is not None and page > max_pages:
                 break
             params["page"] = page
             data = self._get(path, params)
+            if not isinstance(data, list):
+                raise ValueError("分页接口未返回列表")
             if not data:
                 break
+            if data == previous:
+                raise ValueError("分页接口重复返回同一页")
             out.extend(data)
             if len(data) < per_page:
                 break
+            previous = data
         return out
 
-    # ---- 7 个能力, 子类实现 ----
+    def list_branches(self, remote_id):
+        return self._branch_heads(f"/repos/{remote_id}/branches")
+
+    def _branch_heads(self, path):
+        heads = {}
+        for branch in self._paginate(path, max_pages=None):
+            name, commit = branch["name"], branch["commit"]
+            sha = commit.get("sha") or commit.get("id")
+            if not name or not sha or name in heads:
+                raise ValueError("分支分页包含无效或重复记录")
+            heads[name] = sha
+        return heads
+
     def list_projects(self): ...           # -> [{remote_id, name, full_path, web_url, default_branch, visibility, last_activity_at}]
-    def list_commits(self, remote_id, per_page=20): ...  # -> [{sha, title, message, author_name, author_email, authored_date, committed_date, web_url, additions, deletions}]
+
+    def list_commits(self, remote_id, per_page=20, ref_name=None, page=1):
+        params = {"per_page": per_page, "page": page}
+        if ref_name:
+            params["sha"] = ref_name
+        out = []
+        for cm in self._get(f"/repos/{remote_id}/commits", params):
+            commit = cm.get("commit") or {}
+            author = commit.get("author") or {}
+            out.append({
+                "sha": cm.get("sha"),
+                "parents": [parent["sha"] for parent in cm["parents"]] if "parents" in cm else None,
+                "title": (commit.get("message") or "").split("\n", 1)[0][:200],
+                "message": commit.get("message"),
+                "author_name": author.get("name"),
+                "author_email": author.get("email"),
+                "authored_date": author.get("date"),
+                "committed_date": (commit.get("committer") or {}).get("date"),
+                "web_url": cm.get("html_url"),
+                "additions": None,
+                "deletions": None,
+            })
+        return out
+
     def list_tree(self, remote_id): ...    # -> [{path, type, name}]
     def get_commit_diff(self, remote_id, sha): ...  # -> {files:[{path,diff,additions,deletions,extension,new_file,renamed_file,deleted_file}], total_additions, total_deletions} | None
     def get_file_raw(self, remote_id, path, ref): ...
@@ -294,8 +480,11 @@ class GitLabProvider(Provider):
             "last_activity_at": p.get("last_activity_at"),
         } for p in ps]
 
-    def list_commits(self, remote_id, per_page=20, ref_name=None):
-        params = {"per_page": per_page}
+    def list_branches(self, remote_id):
+        return self._branch_heads(f"/api/v4/projects/{remote_id}/repository/branches")
+
+    def list_commits(self, remote_id, per_page=20, ref_name=None, page=1):
+        params = {"per_page": per_page, "page": page}
         if ref_name:
             params["ref_name"] = ref_name
         cs = self._get(f"/api/v4/projects/{remote_id}/repository/commits", params)
@@ -304,6 +493,7 @@ class GitLabProvider(Provider):
             stats = cm.get("stats") or {}
             out.append({
                 "sha": cm.get("id"),
+                "parents": cm.get("parent_ids"),
                 "title": cm.get("title"),
                 "message": cm.get("message"),
                 "author_name": cm.get("author_name"),
@@ -404,30 +594,6 @@ class GitHubProvider(Provider):
             "last_activity_at": p.get("pushed_at"),
         } for p in ps]
 
-    def list_commits(self, remote_id, per_page=20, ref_name=None):
-        # remote_id = owner/repo
-        params = {"per_page": per_page}
-        if ref_name:
-            params["sha"] = ref_name   # github 用 sha 参数指定分支
-        cs = self._get(f"/repos/{remote_id}/commits", params)
-        out = []
-        for cm in cs:
-            c = cm.get("commit", {})
-            author = c.get("author", {}) or {}
-            out.append({
-                "sha": cm.get("sha"),
-                "title": (c.get("message") or "").split("\n", 1)[0][:200],
-                "message": c.get("message"),
-                "author_name": author.get("name"),
-                "author_email": author.get("email"),
-                "authored_date": c.get("author", {}).get("date"),
-                "committed_date": c.get("committer", {}).get("date"),
-                "web_url": cm.get("html_url"),
-                "additions": None,  # github 列表无 stats, 需另调
-                "deletions": None,
-            })
-        return out
-
     def list_tree(self, remote_id):
         # 默认分支 tree, recursive
         repo = self._get(f"/repos/{remote_id}")
@@ -520,30 +686,6 @@ class GiteeProvider(Provider):
             "visibility": "private" if p.get("private") else "public",
             "last_activity_at": p.get("pushed_at"),
         } for p in ps if p.get("full_name")]
-
-    def list_commits(self, remote_id, per_page=20, ref_name=None):
-        # remote_id = owner/repo (Gitee commits 用 path 形式)
-        params = {"per_page": per_page}
-        if ref_name:
-            params["sha"] = ref_name
-        cs = self._get(f"/repos/{remote_id}/commits", params)
-        out = []
-        for cm in cs:
-            c = cm.get("commit", {})
-            author = c.get("author", {}) or {}
-            out.append({
-                "sha": cm.get("sha"),
-                "title": (c.get("message") or "").split("\n", 1)[0][:200],
-                "message": c.get("message"),
-                "author_name": author.get("name"),
-                "author_email": author.get("email"),
-                "authored_date": c.get("author", {}).get("date"),
-                "committed_date": c.get("committer", {}).get("date"),
-                "web_url": cm.get("html_url"),
-                "additions": None,
-                "deletions": None,
-            })
-        return out
 
     def list_tree(self, remote_id):
         repo = self._get(f"/repos/{remote_id}")
@@ -685,6 +827,8 @@ def webhook():
         project_remote_id = parsed["project_remote_id"]
         if not isinstance(project_remote_id, str) or not project_remote_id or ":" in project_remote_id:
             abort(400)
+        if any(parsed[k] is not None and not isinstance(parsed[k], str) for k in ("ref", "before", "after")):
+            abort(400)
         if any((cm["sha"] is not None and (not isinstance(cm["sha"], str) or ":" in cm["sha"]))
                or (cm["message"] is not None and not isinstance(cm["message"], str)) for cm in parsed["commits"]):
             abort(400)
@@ -706,6 +850,44 @@ def _gid(platform, instance, remote_id):
 
 def _commit_id(project_id, sha):
     return f"{project_id}:{sha}"
+
+
+def archive_branch(c, branch_id):
+    c.execute("UPDATE branches SET deleted_at=? WHERE id=?", (now_iso(), branch_id))
+    c.execute("DELETE FROM branch_grants WHERE branch_id=?", (branch_id,))
+
+
+def zero_sha(value):
+    return isinstance(value, str) and len(value) in (40, 64) and not value.strip("0")
+
+
+def record_push_branch(c, project_id, ev, revision):
+    ref = ev.get("ref") or ""
+    if not ref.startswith("refs/heads/") or ref == "refs/heads/":
+        return None
+    name = ref.removeprefix("refs/heads/")
+    before, after = ev.get("before"), ev.get("after")
+    active = c.execute("SELECT id, head_sha FROM branches WHERE project_id=? AND name=? AND deleted_at IS NULL",
+                       (project_id, name)).fetchone()
+    if active and zero_sha(before) and after and not zero_sha(after):
+        archive_branch(c, active["id"])
+        active = None
+    if active:
+        branch_id = active["id"]
+        c.execute("UPDATE branches SET webhook_revision=? WHERE id=?", (revision, branch_id))
+        if before and active["head_sha"] and not zero_sha(before) and not zero_sha(after):
+            if active["head_sha"] not in (before, after):
+                # 旧投递或中间有缺失事件。保留推送，由轮询确认提交归属。
+                return None
+    else:
+        branch_id = c.execute(
+            "INSERT INTO branches (project_id,name,webhook_revision) VALUES (?,?,?)",
+            (project_id, name, revision)).lastrowid
+    if zero_sha(after):
+        archive_branch(c, branch_id)
+    elif after:
+        c.execute("UPDATE branches SET head_sha=? WHERE id=?", (after, branch_id))
+    return branch_id
 
 
 def store_push(provider, ev, delivery_id):
@@ -740,6 +922,13 @@ def store_push(provider, ev, delivery_id):
              plat, inst, delivery_id))
         if not inserted.rowcount:
             return
+        c.execute("""INSERT OR IGNORE INTO projects (id, name, path_with_namespace, web_url,
+                      platform, provider_instance, remote_id) VALUES (?,?,?,?,?,?,?)""",
+                  (proj_id, ev.get("project_name"), ev.get("project_name"), ev.get("project_web_url"),
+                   plat, inst, ev["project_remote_id"]))
+        branch_id = record_push_branch(c, proj_id, ev, inserted.lastrowid)
+        if branch_id is not None:
+            c.execute("UPDATE push_events SET branch_id=? WHERE id=?", (branch_id, inserted.lastrowid))
         for cm in commits:
             if not cm.get("sha"):
                 continue
@@ -756,6 +945,8 @@ def store_push(provider, ev, delivery_id):
                  (cm.get("message") or "").split("\n", 1)[0][:200],
                  cm.get("message"), cm.get("url"),
                  None, None, now_iso(), plat, inst))
+            if branch_id is not None and not zero_sha(ev.get("after")):
+                c.execute("INSERT OR IGNORE INTO branch_commits VALUES (?,?)", (branch_id, cid))
     diff_requested.set()
     log.info("push 入库: %s -> %s (%d commits)",
              ev.get("user_name"), ev.get("project_name"), len(commits))
@@ -805,11 +996,17 @@ def _sync_one_provider(provider):
             for p in projects:
                 gid = _gid(plat, inst, p["remote_id"])
                 c.execute(
-                    """INSERT OR REPLACE INTO projects
+                    """INSERT INTO projects
                        (id, name, path_with_namespace, web_url, default_branch,
                         visibility, last_activity_at, fetched_at,
                         platform, provider_instance, remote_id)
-                       VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+                       VALUES (?,?,?,?,?,?,?,?,?,?,?)
+                       ON CONFLICT(id) DO UPDATE SET
+                         name=excluded.name, path_with_namespace=excluded.path_with_namespace,
+                         web_url=excluded.web_url, default_branch=excluded.default_branch,
+                         visibility=excluded.visibility, last_activity_at=excluded.last_activity_at,
+                         fetched_at=excluded.fetched_at, platform=excluded.platform,
+                         provider_instance=excluded.provider_instance, remote_id=excluded.remote_id""",
                     (gid, p["name"], p["full_path"], p["web_url"],
                      p["default_branch"], p["visibility"], p["last_activity_at"],
                      fetched, plat, inst, p["remote_id"]))
@@ -821,28 +1018,94 @@ def _sync_one_provider(provider):
         log.error("同步 %s/%s 失败: %s", plat, inst, e)
 
 
+def branch_webhook_revision(c, project_id):
+    return c.execute("SELECT COALESCE(MAX(webhook_revision),0) FROM branches WHERE project_id=?",
+                     (project_id,)).fetchone()[0]
+
+
+def reconcile_branches(project_id, heads, revision):
+    with db() as c:
+        c.execute("BEGIN IMMEDIATE")
+        if branch_webhook_revision(c, project_id) != revision:
+            return []
+        active = {b["name"]: b for b in c.execute(
+            "SELECT id, name, synced_sha FROM branches WHERE project_id=? AND deleted_at IS NULL", (project_id,))}
+        for name in active.keys() - heads.keys():
+            archive_branch(c, active[name]["id"])
+        pending = []
+        for name, head in heads.items():
+            branch = active.get(name)
+            if branch is None:
+                branch_id = c.execute("INSERT INTO branches (project_id,name,head_sha) VALUES (?,?,?)",
+                                      (project_id, name, head)).lastrowid
+                pending.append((branch_id, name, head, None))
+            else:
+                c.execute("UPDATE branches SET head_sha=? WHERE id=? AND head_sha IS NOT ?",
+                          (head, branch["id"], head))
+                if branch["synced_sha"] != head:
+                    pending.append((branch["id"], name, head, branch["synced_sha"]))
+        return pending
+
+
+def read_branch_commits(provider, remote_id, head, previous, first_page_size):
+    if previous is None:
+        commits = provider.list_commits(remote_id, per_page=first_page_size, ref_name=head)
+        if not commits or commits[0]["sha"] != head or any(not cm["sha"] for cm in commits):
+            raise ValueError("提交列表与分支头不一致")
+        return commits
+
+    # 合并提交的另一条父链可能排在旧分支头之后。
+    pending = {head}
+    seen = {previous}
+    buffered = {}
+    result = []
+    for page in count(1):
+        batch = provider.list_commits(remote_id, per_page=100, ref_name=head, page=page)
+        if not any(cm["sha"] and cm["sha"] not in seen and cm["sha"] not in buffered for cm in batch):
+            raise ValueError("分支提交分页不完整")
+        buffered.update((cm["sha"], cm) for cm in batch if cm["sha"] and cm["sha"] not in seen)
+        while ready := pending.intersection(buffered):
+            seen.update(ready)
+            pending.difference_update(ready)
+            for sha in ready:
+                cm = buffered.pop(sha)
+                if cm["parents"] is None:
+                    raise ValueError("提交缺少父节点")
+                result.append(cm)
+                pending.update(parent for parent in cm["parents"] if parent not in seen)
+        if not pending:
+            return result
+
+
 def sync_recent_commits(provider, projects, per_project=20):
     inst, plat = provider.instance_name, provider.platform
-    fetched = now_iso()
     for p in projects:
         gid = _gid(plat, inst, p["remote_id"])
-        refs = [p.get("default_branch")]
-        if plat == "gitlab":
-            refs.extend(ref for ref in ("main", "develop") if ref not in refs)
-        commits = {}
-        for ref in refs:
+        try:
+            with db() as c:
+                revision = branch_webhook_revision(c, gid)
+            heads = provider.list_branches(p["remote_id"])
+            branches = reconcile_branches(gid, heads, revision)
+        except Exception as e:
+            log.warning("拉取分支失败 %s: %s", gid, e)
+            continue
+        for branch_id, name, head, previous in branches:
             try:
-                for cm in provider.list_commits(p["remote_id"], per_page=per_project, ref_name=ref):
-                    if cm.get("sha"):
-                        commits.setdefault(cm["sha"], cm)
-            except requests.HTTPError as e:
-                if ref != refs[0] and e.response is not None and e.response.status_code == 404:
-                    continue
-                log.warning("拉取提交失败 %s %s: %s", gid, ref or "默认分支", e)
+                commits = read_branch_commits(provider, p["remote_id"], head, previous, per_project)
+                save_branch_commits(provider, p, gid, branch_id, head, commits)
             except Exception as e:
-                log.warning("拉取提交失败 %s %s: %s", gid, ref or "默认分支", e)
-        with db() as c:
-            for cm in commits.values():
+                log.warning("拉取提交失败 %s %s: %s", gid, name, e)
+    log.info("同步 %s/%s 的分支提交", plat, inst)
+
+
+def save_branch_commits(provider, p, gid, branch_id, head, commits):
+    fetched = now_iso()
+    plat, inst = provider.platform, provider.instance_name
+    with db() as c:
+        updated = c.execute("UPDATE branches SET synced_sha=? WHERE id=? AND head_sha=? AND deleted_at IS NULL",
+                            (head, branch_id, head))
+        if updated.rowcount:
+            for cm in commits:
                 cid = _commit_id(gid, cm["sha"])
                 c.execute(
                     """INSERT INTO commits
@@ -866,7 +1129,7 @@ def sync_recent_commits(provider, projects, per_project=20):
                      cm["authored_date"], cm["committed_date"], cm["title"],
                      cm["message"], cm["web_url"], cm["additions"], cm["deletions"],
                      fetched, plat, inst))
-    log.info("同步 %s/%s 的最近提交", plat, inst)
+                c.execute("INSERT OR IGNORE INTO branch_commits VALUES (?,?)", (branch_id, cid))
 
 
 def scan_changed_projects(provider, fetched):
@@ -1234,6 +1497,191 @@ def _anthropic_stream(url, key, messages, model):
 
 
 # --------------------------------------------------------------------------- #
+#  项目成员和分支授权
+# --------------------------------------------------------------------------- #
+def manager_access(project_column):
+    if g.dashboard_admin:
+        return "1", ()
+    return (f"EXISTS (SELECT 1 FROM project_members m WHERE m.project_id={project_column} "
+            "AND m.user_id=? AND m.role='manager')", (g.user["id"],))
+
+
+def developer_branch_access(branch_alias):
+    if g.dashboard_admin:
+        return "0", ()
+    return (f"{branch_alias}.deleted_at IS NULL AND EXISTS (SELECT 1 FROM branch_grants a "
+            f"WHERE a.project_id={branch_alias}.project_id AND a.branch_id={branch_alias}.id AND a.user_id=?)",
+            (g.user["id"],))
+
+
+def whole_project_access(c, project_id):
+    where, params = manager_access("p.id")
+    return c.execute(f"SELECT p.* FROM projects p WHERE p.id=? AND {where}", (project_id, *params)).fetchone()
+
+
+def require_id(value):
+    if value is None or not 0 < value < 2**63:
+        abort(400, description="选择无效")
+    return value
+
+
+@app.route("/manage/accounts", methods=["GET", "POST"])
+def site_accounts():
+    if request.method == "POST":
+        action = request.form.get("action")
+        if action == "create":
+            email = normalized_email(request.form.get("email"))
+            password = request.form.get("password", "")
+            if not email or not 12 <= len(password) <= 128:
+                abort(400, description="请填写有效邮箱和 12–128 字符的密码")
+            password_hash = generate_password_hash(password)
+            with db() as c:
+                created = c.execute("INSERT INTO users (email,password_hash) VALUES (?,?) ON CONFLICT(email) DO NOTHING",
+                                    (email, password_hash))
+                flash("账号已创建" if created.rowcount else "该邮箱已有账号")
+        elif action in ("enable", "disable"):
+            user_id = require_id(request.form.get("user_id", type=int))
+            enabled = int(action == "enable")
+            with db() as c:
+                c.execute("UPDATE users SET enabled=?, session_version=session_version+1 WHERE id=? AND enabled!=?",
+                          (enabled, user_id, enabled))
+            flash("账号状态已更新")
+        else:
+            abort(400)
+        return redirect(url_for("site_accounts"), code=303)
+    with db() as c:
+        accounts = c.execute("SELECT id, email, enabled FROM users ORDER BY email").fetchall()
+    return access_page("accounts", accounts=accounts)
+
+
+@app.route("/projects/<path:project_id>/members", methods=["GET", "POST"])
+def project_members(project_id):
+    with db() as c:
+        if request.method == "POST":
+            c.execute("BEGIN IMMEDIATE")
+        project = whole_project_access(c, project_id)
+        if project is None:
+            abort(404)
+        if request.method == "POST":
+            change_project_members(c, project_id)
+            return redirect(url_for("project_members", project_id=project_id), code=303)
+        members = c.execute("""SELECT u.id, u.email, u.enabled, m.role FROM project_members m
+                               JOIN users u ON u.id=m.user_id WHERE m.project_id=? ORDER BY m.role DESC,u.email""",
+                            (project_id,)).fetchall()
+        branches = c.execute("SELECT id, name FROM branches WHERE project_id=? AND deleted_at IS NULL ORDER BY name",
+                             (project_id,)).fetchall()
+        assigned = {(r["user_id"], r["branch_id"]) for r in c.execute(
+            "SELECT user_id, branch_id FROM branch_grants WHERE project_id=?", (project_id,))}
+        pending = c.execute("""SELECT u.id, u.email FROM join_requests j JOIN users u ON j.user_id=u.id
+                               WHERE j.project_id=? AND j.status='pending' AND u.enabled=1 ORDER BY j.updated_at""",
+                            (project_id,)).fetchall()
+        accounts = c.execute("SELECT id,email FROM users WHERE enabled=1 ORDER BY email").fetchall() if g.dashboard_admin else []
+    return access_page("members", project=project, members=members, branches=branches, assigned=assigned,
+                       pending=pending, accounts=accounts)
+
+
+def add_developer(c, project_id, user_id):
+    c.execute("INSERT INTO project_members VALUES (?,?,'developer') ON CONFLICT(project_id,user_id) DO NOTHING",
+              (project_id, user_id))
+    c.execute("""UPDATE join_requests SET status='approved', reviewed_by=?, updated_at=?
+                 WHERE project_id=? AND user_id=? AND status='pending'""",
+              (None if g.dashboard_admin else g.user["id"], now_iso(), project_id, user_id))
+
+
+def change_project_members(c, project_id):
+    action = request.form.get("action")
+    if action == "add":
+        email = normalized_email(request.form.get("email"))
+        user = c.execute("SELECT id FROM users WHERE email=? AND enabled=1", (email,)).fetchone()
+        if user is None:
+            abort(400, description="没有可添加的账号，请检查邮箱")
+        add_developer(c, project_id, user["id"])
+        flash("开发者已加入")
+        return
+    user_id = require_id(request.form.get("user_id", type=int))
+    if action == "manager":
+        if not g.dashboard_admin:
+            abort(403)
+        if not c.execute("SELECT 1 FROM users WHERE id=? AND enabled=1", (user_id,)).fetchone():
+            abort(400, description="无法选择该账号")
+        c.execute("DELETE FROM branch_grants WHERE project_id=? AND user_id=?", (project_id, user_id))
+        c.execute("""INSERT INTO project_members VALUES (?,?,'manager')
+                     ON CONFLICT(project_id,user_id) DO UPDATE SET role='manager'""", (project_id, user_id))
+        c.execute("DELETE FROM join_requests WHERE project_id=? AND user_id=?", (project_id, user_id))
+        flash("项目管理人已更新")
+        return
+    if action in ("approve", "reject"):
+        applicant = c.execute("""SELECT j.status FROM join_requests j JOIN users u ON j.user_id=u.id
+                                  WHERE j.project_id=? AND j.user_id=? AND u.enabled=1""",
+                              (project_id, user_id)).fetchone()
+        if applicant is None:
+            abort(404)
+        if applicant["status"] == "pending":
+            if action == "approve":
+                add_developer(c, project_id, user_id)
+            else:
+                c.execute("UPDATE join_requests SET status='rejected', reviewed_by=?, updated_at=? WHERE project_id=? AND user_id=?",
+                          (None if g.dashboard_admin else g.user["id"], now_iso(), project_id, user_id))
+        flash("入组申请已处理")
+        return
+    member = c.execute("SELECT role FROM project_members WHERE project_id=? AND user_id=?", (project_id, user_id)).fetchone()
+    if member is None:
+        abort(404)
+    if action == "remove" and (g.dashboard_admin or member["role"] == "developer"):
+        c.execute("DELETE FROM project_members WHERE project_id=? AND user_id=?", (project_id, user_id))
+        c.execute("DELETE FROM join_requests WHERE project_id=? AND user_id=?", (project_id, user_id))
+        flash("成员已移除")
+    elif action == "grant" and member["role"] == "developer":
+        raw = request.form.getlist("branch_id")
+        try:
+            selected = {require_id(int(branch_id)) for branch_id in raw}
+        except ValueError:
+            abort(400, description="分支选择无效")
+        active = {row["id"] for row in c.execute(
+            "SELECT id FROM branches WHERE project_id=? AND deleted_at IS NULL", (project_id,))}
+        if not selected <= active:
+            abort(400, description="分支已变更，请刷新后重选")
+        c.execute("DELETE FROM branch_grants WHERE project_id=? AND user_id=?", (project_id, user_id))
+        c.executemany("INSERT INTO branch_grants VALUES (?,?,?)", ((project_id, user_id, b) for b in selected))
+        flash("分支权限已保存")
+    else:
+        abort(403)
+
+
+JOINABLE_PROJECTS = """SELECT p.id, COALESCE(p.name, p.path_with_namespace, p.id) name FROM projects p
+                       JOIN project_members m ON m.project_id=p.id JOIN users u ON u.id=m.user_id
+                       WHERE u.email=? AND u.enabled=1 AND m.role='manager'"""
+
+
+@app.route("/join", methods=["GET", "POST"])
+def join_project():
+    if g.dashboard_admin:
+        abort(403)
+    user_id = g.user["id"]
+    if request.method == "POST":
+        email = normalized_email(request.form.get("manager"))
+        project_id = request.form.get("project_id", "")
+        with db() as c:
+            c.execute("BEGIN IMMEDIATE")
+            if not c.execute(JOINABLE_PROJECTS + " AND p.id=?", (email, project_id)).fetchone():
+                abort(404)
+            if not c.execute("SELECT 1 FROM project_members WHERE project_id=? AND user_id=?", (project_id, user_id)).fetchone():
+                c.execute("""INSERT INTO join_requests (project_id,user_id,status,updated_at) VALUES (?,?,'pending',?)
+                             ON CONFLICT(project_id,user_id) DO UPDATE SET status='pending', reviewed_by=NULL,
+                             updated_at=excluded.updated_at WHERE join_requests.status='rejected'""",
+                          (project_id, user_id, now_iso()))
+        flash("入组申请已记录，可在下方查看状态")
+        return redirect(url_for("join_project"), code=303)
+    entered_email = request.args.get("manager", "")[:254]
+    with db() as c:
+        matches = c.execute(JOINABLE_PROJECTS + " ORDER BY name", (normalized_email(entered_email),)).fetchall()
+        applications = c.execute("""SELECT COALESCE(p.name,p.path_with_namespace,p.id) name, j.status
+                                    FROM join_requests j JOIN projects p ON p.id=j.project_id WHERE j.user_id=?
+                                    ORDER BY j.updated_at DESC""", (user_id,)).fetchall()
+    return access_page("join", entered_email=entered_email, matches=matches, applications=applications)
+
+
+# --------------------------------------------------------------------------- #
 #  看板
 # --------------------------------------------------------------------------- #
 app.jinja_env.filters["from_json"] = json.loads
@@ -1250,38 +1698,113 @@ def provider_filter(alias=""):
     return f"{alias}platform=? AND {alias}provider_instance=?", (platform, instance)
 
 
+def requested_branch():
+    raw = request.args.get("branch")
+    if raw in (None, ""):
+        return None
+    return require_id(request.args.get("branch", type=int))
+
+
+def visible_data(kind, alias, branch_id=None):
+    project = f"{alias}.{'id' if kind == 'project' else 'project_id'}"
+    manager, manager_params = manager_access(project)
+    if kind == "summary":
+        return ("0", ()) if branch_id is not None else (manager, manager_params)
+    if g.dashboard_admin and branch_id is None:
+        return "1", ()
+
+    relation = "1"
+    if kind in ("commit", "diff"):
+        key = f"{alias}.{'id' if kind == 'commit' else 'commit_id'}"
+        relation = f"EXISTS (SELECT 1 FROM branch_commits bc WHERE bc.branch_id=b.id AND bc.commit_id={key})"
+    elif kind == "push":
+        relation = f"b.id={alias}.branch_id"
+    developer, developer_params = developer_branch_access("b")
+    if branch_id is None:
+        return (f"({manager} OR EXISTS (SELECT 1 FROM branches b WHERE b.project_id={project} "
+                f"AND {relation} AND {developer}))", (*manager_params, *developer_params))
+
+    manager_relation = relation
+    if kind == "push":
+        manager_relation += f" OR ({alias}.branch_id IS NULL AND {alias}.ref='refs/heads/' || b.name)"
+    return (f"EXISTS (SELECT 1 FROM branches b WHERE b.project_id={project} AND b.id=? "
+            f"AND (({manager} AND ({manager_relation})) OR ({developer} AND {relation})))",
+            (branch_id, *manager_params, *developer_params))
+
+
+def data_filter(kind, alias):
+    allowed, params = visible_data(kind, alias, requested_branch())
+    provider, provider_params = provider_filter(f"{alias}.")
+    project = request.args.get("project")
+    if project:
+        column = "id" if kind == "project" else "project_id"
+        return f"{allowed} AND {provider} AND {alias}.{column}=?", (*params, *provider_params, project)
+    return f"{allowed} AND {provider}", (*params, *provider_params)
+
+
+COMMIT_CHANGES = """SELECT c.id commit_id, c.project_id, c.project_name, c.author_name, c.author_email, c.title,
+                           c.platform, c.provider_instance, c.committed_date, c.authored_date, c.fetched_at,
+                           d.files_changed, d.total_additions, d.total_deletions, d.diff_detail
+                    FROM commits c LEFT JOIN commit_diffs d ON d.commit_id=c.id
+                    UNION ALL
+                    SELECT d.commit_id, d.project_id, p.path_with_namespace, d.author_name, d.author_email, d.title,
+                           d.platform, d.provider_instance, NULL, NULL, d.fetched_at,
+                           d.files_changed, d.total_additions, d.total_deletions, d.diff_detail
+                    FROM commit_diffs d LEFT JOIN projects p ON p.id=d.project_id
+                    WHERE NOT EXISTS (SELECT 1 FROM commits c WHERE c.id=d.commit_id)"""
+
+
 @app.route("/")
 def dashboard():
-    where, params = provider_filter()
-    diff_where, _ = provider_filter("d.")
+    branch_id = requested_branch()
+    project_scope = request.args.get("project", "")
+    provider_where, provider_params = provider_filter("p.")
+    project_access, project_access_params = visible_data("project", "p")
+    manages, manages_params = manager_access("p.id")
+    push_where, push_params = data_filter("push", "e")
+    project_where, project_params = data_filter("project", "p")
+    summary_where, summary_params = data_filter("summary", "s")
+    diff_where, diff_params = data_filter("diff", "d")
+    commit_where, commit_params = data_filter("commit", "c")
+    branch_manager, branch_manager_params = manager_access("b.project_id")
+    branch_developer, branch_developer_params = developer_branch_access("b")
     pages = {}
 
-    def page(c, name, sql, size):
+    def page(c, name, sql, params, size):
         number = max(1, min(request.args.get(name, 1, type=int), 10**12))
         rows = c.execute(sql + " LIMIT ? OFFSET ?", (*params, size + 1, (number - 1) * size)).fetchall()
         pages[name] = {"number": number, "more": len(rows) > size}
         return rows[:size]
 
     with db() as c:
-        pushes = page(c, "pushes", f"SELECT * FROM push_events WHERE {where} ORDER BY id DESC", 50)
-        projects = page(c, "projects", f"SELECT * FROM projects WHERE {where} "
-                        "ORDER BY last_activity_at DESC, id", 300)
-        summaries = page(c, "summaries", f"SELECT * FROM code_summary WHERE {where} "
-                         "ORDER BY total_files DESC, project_id", 200)
-        diffs = page(c, "diffs", f"""SELECT d.*, COALESCE(c.project_name, p.path_with_namespace) project_name,
-                    c.committed_date, c.authored_date
-               FROM commit_diffs d LEFT JOIN commits c ON d.commit_id=c.id
-               LEFT JOIN projects p ON d.project_id=p.id
-               WHERE {diff_where} ORDER BY COALESCE(c.committed_date, d.fetched_at) DESC, d.commit_id""", 50)
-        top = c.execute(f"""SELECT MAX(author_name) author_name, author_email, COUNT(*) cnt
-               FROM commits WHERE {where} AND author_email IS NOT NULL AND author_email != ''
-               GROUP BY author_email ORDER BY cnt DESC, author_email LIMIT 10""", params).fetchall()
-        ch = c.execute(f"""SELECT date(committed_date) d, COUNT(*) n FROM commits
-               WHERE {where} AND date(committed_date) >= date('now','-39 days')
-               GROUP BY date(committed_date) ORDER BY d""", params).fetchall()
+        project_choices = c.execute(f"""SELECT p.id, COALESCE(p.path_with_namespace,p.name,p.id) name FROM projects p
+                  WHERE {project_access} AND {provider_where} ORDER BY name, p.id""",
+                  (*project_access_params, *provider_params)).fetchall()
+        branch_choices = c.execute(f"""SELECT b.id,b.name,b.deleted_at FROM branches b
+                  JOIN projects p ON p.id=b.project_id WHERE b.project_id=? AND {provider_where}
+                  AND ({branch_manager} OR ({branch_developer})) ORDER BY b.deleted_at IS NOT NULL,b.name,b.id DESC""",
+                  (project_scope, *provider_params, *branch_manager_params, *branch_developer_params)).fetchall()
+        instances = {(r[0], r[1]) for r in c.execute(f"SELECT DISTINCT p.platform,p.provider_instance FROM projects p "
+                                                   f"WHERE {project_access}", project_access_params)}
+        show_summary = branch_id is None and (g.dashboard_admin or c.execute(
+            f"SELECT 1 FROM projects p WHERE {manages} AND {project_where} LIMIT 1",
+            (*manages_params, *project_params)).fetchone() is not None)
+        pushes = page(c, "pushes", f"SELECT e.* FROM push_events e WHERE {push_where} ORDER BY e.id DESC", push_params, 50)
+        projects = page(c, "projects", f"SELECT p.*, ({manages}) AS can_manage FROM projects p WHERE {project_where} "
+                        "ORDER BY p.last_activity_at DESC, p.id", (*manages_params, *project_params), 300)
+        summaries = page(c, "summaries", f"SELECT s.* FROM code_summary s WHERE {summary_where} "
+                         "ORDER BY s.total_files DESC, s.project_id", summary_params, 200)
+        diffs = page(c, "diffs", f"WITH changes AS ({COMMIT_CHANGES}) SELECT d.* FROM changes d WHERE {diff_where} "
+                     "ORDER BY COALESCE(d.committed_date,d.fetched_at) DESC,d.commit_id", diff_params, 50)
+        top = c.execute(f"""SELECT MAX(c.author_name) author_name, c.author_email, COUNT(*) cnt
+               FROM commits c WHERE {commit_where} AND c.author_email IS NOT NULL AND c.author_email != ''
+               GROUP BY c.author_email ORDER BY cnt DESC, c.author_email LIMIT 10""", commit_params).fetchall()
+        ch = c.execute(f"""SELECT date(c.committed_date) d, COUNT(*) n FROM commits c
+               WHERE {commit_where} AND date(c.committed_date) >= date('now','-39 days')
+               GROUP BY date(c.committed_date) ORDER BY d""", commit_params).fetchall()
         lang_counts = {}
-        lrows = c.execute(f"SELECT extensions_json FROM code_summary WHERE {where} "
-                          "AND extensions_json IS NOT NULL", params)
+        lrows = c.execute(f"SELECT s.extensions_json FROM code_summary s WHERE {summary_where} "
+                          "AND s.extensions_json IS NOT NULL", summary_params)
         for row in lrows:
             try:
                 items = json.loads(row["extensions_json"]).items()
@@ -1290,8 +1813,11 @@ def dashboard():
             for ext, cnt in items:
                 if isinstance(cnt, int) and cnt > 0:
                     lang_counts[ext] = lang_counts.get(ext, 0) + cnt
-        counts = {label: c.execute(f"SELECT COUNT(*) FROM {table} WHERE {where}", params).fetchone()[0]
-                  for label, table in (("projects", "projects"), ("scanned", "code_summary"), ("diffs", "commit_diffs"))}
+        counts = {
+            "projects": c.execute(f"SELECT COUNT(*) FROM projects p WHERE {project_where}", project_params).fetchone()[0],
+            "scanned": c.execute(f"SELECT COUNT(*) FROM code_summary s WHERE {summary_where}", summary_params).fetchone()[0],
+            "diffs": c.execute(f"SELECT COUNT(*) FROM commit_diffs d WHERE {diff_where}", diff_params).fetchone()[0],
+        }
     stats = {
         "commit_history": [[r["d"], r["n"]] for r in ch],
         "langs": sorted(lang_counts.items(), key=lambda x: (-x[1], x[0])),
@@ -1301,9 +1827,12 @@ def dashboard():
     if tab not in ("overview", "pushes", "repos", "commits"):
         tab = "overview"
     ai = get_ai_config()
-    return render_template("dashboard.html", providers=PROVIDERS, pushes=pushes,
+    providers = [p for p in PROVIDERS if g.dashboard_admin or (p.platform, p.instance_name) in instances]
+    return render_template("dashboard.html", providers=providers, pushes=pushes,
                            projects=projects, top=top, summaries=summaries, diffs=diffs,
                            stats=stats, pages=pages, scope=request.args.get("provider", ""),
+                           project_choices=project_choices, branch_choices=branch_choices,
+                           project_scope=project_scope, branch_scope=branch_id, show_summary=show_summary,
                            tab=tab, ai_models=ai["models"], ai_default_model=ai["default_model"])
 
 
@@ -1314,9 +1843,9 @@ def health():
 
 @app.route("/api/events")
 def api_events():
-    where, params = provider_filter()
+    where, params = data_filter("push", "e")
     with db() as c:
-        rows = c.execute(f"SELECT * FROM push_events WHERE {where} ORDER BY id DESC LIMIT 100", params).fetchall()
+        rows = c.execute(f"SELECT e.* FROM push_events e WHERE {where} ORDER BY e.id DESC LIMIT 100", params).fetchall()
     return jsonify([dict(r) for r in rows])
 
 
@@ -1340,14 +1869,14 @@ def api_contributors():
         offset = max(0, int(request.args.get("offset", 0)))
     except ValueError:
         return jsonify(error="limit/offset 必须为整数"), 400
-    where, params = provider_filter()
+    where, params = data_filter("commit", "c")
     with db() as c:
-        total = c.execute(f"SELECT COUNT(DISTINCT author_email) FROM commits WHERE {where} AND author_email != ''",
+        total = c.execute(f"SELECT COUNT(DISTINCT c.author_email) FROM commits c WHERE {where} AND c.author_email != ''",
                           params).fetchone()[0]
         rows = c.execute(
-            f"""SELECT author_email, MAX(author_name) author_name, COUNT(*) cnt
-               FROM commits WHERE {where} AND author_email != ''
-               GROUP BY author_email ORDER BY cnt DESC, author_email
+            f"""SELECT c.author_email, MAX(c.author_name) author_name, COUNT(*) cnt
+               FROM commits c WHERE {where} AND c.author_email != ''
+               GROUP BY c.author_email ORDER BY cnt DESC, c.author_email
                LIMIT ? OFFSET ?""",
             (*params, limit, offset)).fetchall()
     items = [{"email": r["author_email"], "name": r["author_name"], "count": r["cnt"]}
@@ -1358,7 +1887,6 @@ def api_contributors():
 @app.route("/api/contributors/commits")
 def api_contributor_commits():
     """按 author_email 查该人最近提交(默认 30 天, 每次 20 条)"""
-    from datetime import timedelta
     email = (request.args.get("email") or "").strip()
     try:
         limit = max(1, min(int(request.args.get("limit", 20)), 100))
@@ -1366,7 +1894,7 @@ def api_contributor_commits():
         days = max(1, min(int(request.args.get("days", 30)), 3650))
     except ValueError:
         return jsonify(error="limit/offset/days 必须为整数"), 400
-    where, params = provider_filter("c.")
+    where, params = data_filter("commit", "c")
     if not email:
         return jsonify(email="", name="", items=[], total=0, limit=limit, offset=offset)
     cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
@@ -1439,38 +1967,46 @@ def api_ai_models_scan():
     return jsonify(models=models, default=models[0])
 
 
-@app.route("/api/commits/<path:commit_id>/diff")
-def api_commit_diff(commit_id):
-    """完整 diff(前端详情弹窗用, 带内存缓存)"""
+def visible_commit(commit_id):
+    where, params = data_filter("diff", "d")
     with db() as c:
-        row = c.execute("SELECT project_id FROM commits WHERE id=?", (commit_id,)).fetchone()
-        if not row:
-            row = c.execute("SELECT project_id FROM commit_diffs WHERE commit_id=?", (commit_id,)).fetchone()
-        if not row and commit_id.count(":") == 2:
+        row = c.execute(f"WITH changes AS ({COMMIT_CHANGES}) SELECT d.commit_id,d.project_id FROM changes d "
+                        f"WHERE {where} AND d.commit_id=?", (*params, commit_id)).fetchone()
+        if row is None and commit_id.count(":") == 2:
             platform, instance, sha = commit_id.split(":", 2)
             suffix = ":" + sha
-            params = (platform, instance, -len(suffix), suffix)
-            matches = c.execute("""SELECT id, project_id FROM commits
-                   WHERE platform=? AND provider_instance=? AND substr(id, ?)=?
-                   UNION SELECT commit_id, project_id FROM commit_diffs
-                   WHERE platform=? AND provider_instance=? AND substr(commit_id, ?)=? LIMIT 2""",
-                (*params, *params)).fetchall()
+            matches = c.execute(f"""WITH changes AS ({COMMIT_CHANGES})
+                SELECT d.commit_id, d.project_id FROM changes d WHERE {where}
+                AND d.platform=? AND d.provider_instance=? AND substr(d.commit_id, ?)=? LIMIT 2""",
+                (*params, platform, instance, -len(suffix), suffix)).fetchall()
             if len(matches) > 1:
-                return jsonify(error="该提交属于多个仓库，请从看板选择仓库"), 409
+                abort(409, description="该提交属于多个仓库，请从看板选择仓库")
             if matches:
                 row = matches[0]
-                commit_id = row["id"]
-    if not row:
-        return jsonify(error="commit 不存在"), 404
+    if row is None:
+        abort(404)
+    return row
+
+
+@app.route("/api/commits/<path:commit_id>/diff")
+def api_commit_diff(commit_id):
+    row = visible_commit(commit_id)
+    commit_id = row["commit_id"]
     diff = fetch_full_commit_diff(row["project_id"], commit_id)
     if not diff:
         return jsonify(error="diff 获取失败"), 502
     return jsonify(commit_id=commit_id, project_id=row["project_id"], **diff)
 
 
+def require_project_context(project_id):
+    with db() as c:
+        if whole_project_access(c, project_id) is None:
+            abort(404)
+
+
 @app.route("/api/projects/<path:project_id>/context")
 def api_project_context(project_id):
-    """预览将发送给 AI 的项目上下文"""
+    require_project_context(project_id)
     context = build_project_context(project_id)
     if context is None:
         return jsonify(error="项目不存在"), 404
@@ -1493,6 +2029,12 @@ def api_ai_chat():
         return jsonify(error="message 不能为空"), 400
     if not isinstance(history, list) or (context_id is not None and not isinstance(context_id, str)):
         return jsonify(error="history 或 context_id 的格式无效"), 400
+    if context_type not in (None, "project", "commit") or bool(context_type) != bool(context_id):
+        return jsonify(error="审阅对象无效"), 400
+    if context_type == "project":
+        require_project_context(context_id)
+    elif context_type == "commit":
+        context_id = visible_commit(context_id)["commit_id"]
     if not cfg["key"]:
         return jsonify(error="未配置 AI 地址或 Key"), 503
 
@@ -1502,9 +2044,9 @@ def api_ai_chat():
             context_text = build_project_context(context_id)
         elif context_type == "commit" and context_id:
             context_text = build_commit_context(context_id)
-    except Exception as e:
-        log.error("构建 AI 上下文失败: %s", e)
-        context_text = f"(上下文构建失败: {e})"
+    except Exception:
+        log.exception("构建 AI 上下文失败")
+        return jsonify(error="构建 AI 上下文失败"), 502
 
     messages = [{"role": "system", "content":
         "你是专业的代码审阅助手, 帮助用户审阅 GitLab 代码库和提交。"
