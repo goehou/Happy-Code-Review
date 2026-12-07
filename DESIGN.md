@@ -94,7 +94,7 @@ curl -s -m 10 --header "PRIVATE-TOKEN: <你的token>" \
 
 # ② Webhook 链路(推)—— monitor 起来后,健康检查
 curl -s http://<monitorIP>:5000/health
-# 期望: {"ok":true,"has_token":true,...}
+# 期望: {"ok":true}
 
 # ③ 端到端—— GitLab Test Push 后,看 monitor 日志应出现
 #    "push 入库: <谁> -> <项目> (N commits)"
@@ -132,7 +132,7 @@ curl -s http://<monitorIP>:5000/health
 
 1. **单进程 + 单文件 `app.py`**:Webhook 接收、轮询、看板三块在一个 Flask 进程里,后台轮询用 daemon 线程。内网小团队零运维。
 2. **SQLite 落库**:零配置、单文件、够并发。压不上来之前不引入 Postgres。
-3. **最小权限**:token 只给 `read_api`,webhook 用 secret 校验,看板默认内网不鉴权。
+3. **最小权限**:仓库 token 只读，Webhook 校验平台签名或密钥。看板需要登录，只有管理员能配置部署指定的 AI 服务。
 4. **两条链路解耦**:webhook 链路挂了不影响轮询,反之亦然;各自独立写库,看板合并读。
 
 > 这些都是有明确天花板的刻意的简化:`# ponytail: 单进程 + 线程轮询,单机内网够用;横向扩展或高吞吐时再拆 worker + MQ`。天花板清晰,升级路径也清晰。
@@ -146,8 +146,8 @@ commits       提交明细         SHA / 作者 / 标题 / 增删行 / 链接   
 ```
 
 **设计要点:**
-- `push_events` 存**完整事件快照**(commits JSON 原样留底),保证事件可回溯,不丢信息。
-- `commits` 表用 SHA 做主键 `INSERT OR REPLACE`,**两条链路写同一条 commit 自动去重**——webhook 实时来一条,轮询又拉到同一条,不会重复。
+- `push_events` 保存事件中的提交快照。Webhook 按平台投递标识去重，缺少标识时使用请求体摘要。入库后立即确认，后台再补抓 diff。
+- `commits` 和 `commit_diffs` 使用 `{project_id}:{sha}` 作为标识。同一仓库的 Webhook 与轮询合并同一提交，原仓库和 fork 各自保留归属。
 - `commits` 同时记 `additions/deletions`,支持"谁贡献多/谁爱删代码"这类统计(看板第③块)。
 
 ### 2.5 演进路径(按需,别一步到位)

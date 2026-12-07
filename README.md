@@ -23,9 +23,9 @@ Python + Flask + SQLite,单文件 `app.py`。内网小团队零运维。
 
 ### 交互特性
 
-- **平台筛选**:导航栏下拉,按 GitLab / GitHub / Gitee 实例过滤所有模块
+- **实例筛选**通过导航栏选择具体的 GitLab / GitHub / Gitee 实例。看板先按实例查询，再分页。
 - **模块内搜索**:每个模块卡片头右侧带搜索框(下拉框 + 搜索框二合一),
-  输入即过滤当前模块;与平台筛选联动共存
+  输入即过滤当前页，结果与所选实例一致。
 - **卡片折叠**:点卡片头展开/收起
 - **Diff 详情弹窗**:点提交「详情」看完整逐行 diff(增删行高亮)
 - **AI 代码审阅**:
@@ -81,18 +81,20 @@ cp providers.json.example providers.json
 > **向后兼容**:没有 `providers.json` 时,回退读 `.env` 里的单个
 > `GITLAB_URL` / `GITLAB_TOKEN` / `WEBHOOK_SECRET`(旧部署不用改)。
 
-### 3. 配置 AI 审阅(可选)
-
-在 `.env` 填 OpenAI 兼容接口:
+### 3. 配置看板登录和 AI 审阅
 
 ```bash
 cp .env.example .env
 ```
 
+设置 `DASHBOARD_PASSWORD` 或 `DASHBOARD_ADMIN_PASSWORD` 后才能打开看板。用户名分别为 `viewer` 和 `admin`，请使用不同的强密码。两种账号均可浏览和发起 AI 审阅，只有 `admin` 可以保存 AI 设置和扫描模型。`/webhook` 仍使用平台验签，`/health` 可供直接探测。
+
+AI 审阅可选。上游地址由部署环境的 `AI_BASE_URL` 决定，管理员可在看板调整该地址对应的接口格式和 Key。
+
 | 变量 | 说明 |
 |---|---|
-| `AI_BASE_URL` | OpenAI 兼容接口地址 |
-| `AI_API_KEY` | API key,不填则 AI 审阅不可用 |
+| `AI_BASE_URL` | 固定的 OpenAI / Anthropic 兼容接口地址，例如 `https://ai.example.com/v1` |
+| `AI_API_KEY` | 上游 API Key，也可由管理员在看板保存 |
 | `AI_MODELS` | 模型列表,逗号分隔,看板下拉可切换 |
 
 ### 4. 启动
@@ -130,13 +132,15 @@ python app.py
 
 | 变量 | 默认 | 说明 |
 |---|---|---|
-| `AI_BASE_URL` | — | OpenAI 兼容接口地址 |
-| `AI_API_KEY` | — | 不填则 AI 审阅不可用 |
+| `DASHBOARD_PASSWORD` | — | `viewer` 登录密码，留空禁用此账号 |
+| `DASHBOARD_ADMIN_PASSWORD` | — | `admin` 登录密码，留空禁用此账号 |
+| `AI_BASE_URL` | — | 固定的 AI 服务地址，旧网页设置中的地址需要填写到这里 |
+| `AI_API_KEY` | — | 上游 API Key，网页中已保存的 Key 仅在地址匹配时继续使用 |
 | `AI_MODELS` | — | 逗号分隔的模型列表 |
 | `PORT` | `5000` | 监听端口 |
 | `POLL_MINUTES` | `15` | 轮询间隔(项目多可调大) |
 | `DB_PATH` | `gitlab_monitor.db` | SQLite 路径 |
-| `VERIFY_SSL` | `true` | 自签证书设 `false` |
+| `VERIFY_SSL` | `true` | 仓库平台 API 是否校验证书。AI 服务始终校验证书 |
 | `GITLAB_URL` / `GITLAB_TOKEN` / `WEBHOOK_SECRET` | — | 无 providers.json 时的回退单实例配置 |
 
 ### `providers.json`
@@ -155,11 +159,15 @@ python app.py
 | GET | `/api/events` | 推送事件列表 |
 | GET | `/api/contributors` | 贡献者列表 |
 | GET | `/api/contributors/commits?email=&limit=&offset=&days=30` | 贡献者提交 |
-| GET | `/api/commits/<sha>/diff` | 单个提交完整 diff |
-| POST | `/api/commits/refresh-diffs` | 手动触发拉取最近 diff |
+| GET | `/api/commits/<commit_id>/diff` | 使用 `{project_id}:{sha}` 获取提交完整 diff |
+| POST | `/api/commits/refresh-diffs` | 通知后台补抓 diff，发送 JSON `{}` |
 | GET | `/api/ai/models` | 可用 AI 模型 |
+| GET/POST | `/api/ai/config` | 管理员读取或保存 AI 设置 |
+| POST | `/api/ai/models/scan` | 管理员从固定上游扫描模型 |
 | GET | `/api/projects/<id>/context` | 项目 AI 上下文 |
 | POST | `/api/ai/chat` | AI 对话(SSE 流式) |
+
+`/`、`/api/events` 和贡献者接口支持 `?provider=平台:实例名`。URL 中带有 `owner/repo` 的项目或提交标识可以整体做 URL 编码。旧的 `平台:实例:SHA` diff 地址在 SHA 仅对应一个仓库时仍可查询。
 
 ---
 
@@ -184,13 +192,13 @@ gitlab-monitor/
 | `Provider` + `GitLab/GitHub/GiteeProvider` | 三平台统一抽象:列表 / 提交 / diff / webhook 验签解析 |
 | `webhook()` | 多平台路由 + 验签 + `store_push()` |
 | `poll_loop()` / `sync_projects()` / `sync_recent_commits()` | 定时拉存量 |
-| `background_file_scanner()` / `update_code_summary()` | 后台扫描代码结构 |
+| `scan_changed_projects()` | 按轮询返回的活动时间扫描新增和变更仓库 |
+| `diff_loop()` / `fetch_recent_diffs()` | 串行补抓尚未入库的 diff |
 | `build_project_context()` / `build_commit_context()` | 组装 AI 上下文 |
 | `ai_stream()` | OpenAI 兼容 SSE 流式 |
 | `dashboard()` + API 路由 | 看板与前端数据接口 |
 
-数据模型(SQLite):`projects` / `push_events` / `commits` / `code_summary`,
-跨平台用 `{platform}:{instance}:{remote_id}` 全局 id 避免冲突。
+SQLite 保存 `projects`、`push_events`、`commits`、`code_summary` 和 `commit_diffs`。项目 ID 使用 `{platform}:{instance}:{remote_id}`，提交 ID 使用 `{project_id}:{sha}`。
 
 ---
 
@@ -216,7 +224,7 @@ After=network.target
 [Service]
 WorkingDirectory=/opt/gitlab-monitor
 EnvironmentFile=/opt/gitlab-monitor/.env
-ExecStart=/opt/gitlab-monitor/venv/bin/gunicorn -b 0.0.0.0:5000 --workers 2 app:app
+ExecStart=/opt/gitlab-monitor/venv/bin/gunicorn -b 0.0.0.0:5000 --workers 1 --threads 4 app:app
 Restart=always
 
 [Install]
@@ -225,12 +233,20 @@ WantedBy=multi-user.target
 
 ---
 
+同一 SQLite 数据库应由一个应用进程运行后台任务。Docker 和以上 systemd 示例均配置为一个 Gunicorn worker、四个请求线程。
+
+### 从旧版本升级
+
+停下旧进程并备份 SQLite。给 `.env` 补充看板密码，使用网页 AI 设置的部署也需填写对应的 `AI_BASE_URL`。启动新版本时，应用会把 Gitee 数字项目 ID 和旧提交 ID 迁移为按仓库区分的 ID。迁移保留仍在库中的记录。以前已经被覆盖的仓库归属要靠下一轮同步补齐。需要回滚时恢复升级前的备份。
+
+运行回归测试使用 `python -m unittest discover -s tests -v`。已有 Playwright 和 Chromium 时，同一命令也会检查浏览器中的会话切换。
+
 ## 安全注意
 
 - `providers.json` 和 `.env` 已在 `.gitignore`,**别提交真实 token**。
 - token 只给只读权限(GitLab `read_api`、GitHub `repo:read` 之类),别用 admin token。
-- `webhook_secret` 必须设,否则任何人都能往 `/webhook` 灌假推送事件。
-- 看板默认无鉴权;暴露在内网以外时,在反代层加 Basic Auth 或限制 IP。
+- 每个实例使用不同的 `webhook_secret`。密钥留空时，该实例的 Webhook 请求会被拒绝。
+- 通过 HTTPS 反代访问看板，保护 HTTP Basic 登录密码。Webhook 路径沿用各平台的密钥或签名校验。
 - SQLite 文件定期备份。
 
 ---

@@ -5,4 +5,4 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY app.py .
 COPY templates/ ./templates/
 ENV DB_PATH=/app/data/gitlab_monitor.db
-CMD ["gunicorn", "-b", "0.0.0.0:5000", "--workers", "2", "app:app"]
+CMD ["gunicorn", "-b", "0.0.0.0:5000", "--workers", "1", "--threads", "4", "app:app"]

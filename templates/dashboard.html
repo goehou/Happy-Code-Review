@@ -199,14 +199,8 @@ tr:hover td{background:rgba(99,102,241,.06)}
 .ai-set-actions .btn{flex:1;display:flex;align-items:center;justify-content:center;gap:6px}
 .ai-set-models{margin-top:10px;max-height:140px;overflow:auto}
 .ai-set-models .m{display:inline-block;background:var(--card2);border:1px solid var(--border-soft);border-radius:6px;padding:2px 8px;margin:2px;font-size:11px}
-/* 贡献者提交弹窗 */
-.contrib-item{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border:1px solid var(--border-soft);margin:8px 0;background:var(--card2);transition:border-color .15s}
-.contrib-item:hover{border-color:var(--accent2)}
-.contrib-item .ci-top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap}
-.contrib-item .ci-title{font-family:'Fira Code',ui-monospace,Consolas,monospace;font-size:12px;word-break:break-word;flex:1;min-width:200px}
-.contrib-item .ci-meta{font-size:11px;color:var(--muted);display:flex;gap:10px;flex-wrap:wrap;align-items:center}
-.contrib-item .ci-actions{margin-top:6px;display:flex;gap:6px;flex-wrap:wrap}
-#contribMore{display:block;margin:12px auto}
+.pagination{display:flex;align-items:center;justify-content:center;gap:12px;padding:8px 12px}
+.pagination .btn{min-height:44px}
 .empty{padding:24px;text-align:center;color:var(--muted)}
 .spinner{display:inline-block;width:14px;height:14px;border:2px solid var(--muted);border-top-color:var(--accent2);border-radius:50%;animation:spin .8s linear infinite;vertical-align:-2px;margin-right:4px}
 @keyframes spin{to{transform:rotate(360deg)}}
@@ -249,35 +243,48 @@ nav select:focus{outline:none;border-color:var(--accent2)}
     </div>
   </div>
   <div class="header-stats">
-    <div class="hstat"><b>{{ projects|length }}</b><span>项目</span></div>
-    <div class="hstat"><b>{{ diffs|length }}</b><span>提交扫描</span></div>
-    <div class="hstat"><b>{{ top[0].cnt if top else 0 }}</b><span>最高日提交</span></div>
+    <div class="hstat"><b>{{ stats.counts.projects }}</b><span>项目</span></div>
+    <div class="hstat"><b>{{ stats.counts.diffs }}</b><span>提交扫描</span></div>
+    <div class="hstat"><b>{{ top[0].cnt if top else 0 }}</b><span>最高个人提交</span></div>
   </div>
 </header>
 <nav>
-  <button class="tab active" data-tab="overview">📊 概览</button>
-  <button class="tab" data-tab="pushes">📥 推送</button>
-  <button class="tab" data-tab="repos">📦 代码库</button>
-  <button class="tab" data-tab="commits">🔍 提交</button>
-  <div class="nav-right">
-    <select id="platformSelect" aria-label="平台筛选" onchange="filterPlatform()">
-      <option value="">全部平台</option>
+  <button class="tab{{ ' active' if tab == 'overview' }}" data-tab="overview">📊 概览</button>
+  <button class="tab{{ ' active' if tab == 'pushes' }}" data-tab="pushes">📥 推送</button>
+  <button class="tab{{ ' active' if tab == 'repos' }}" data-tab="repos">📦 代码库</button>
+  <button class="tab{{ ' active' if tab == 'commits' }}" data-tab="commits">🔍 提交</button>
+  <form class="nav-right" action="{{ url_for('dashboard') }}" method="get">
+    <input type="hidden" name="tab" id="filterTab" value="{{ tab }}">
+    <select id="platformSelect" name="provider" aria-label="筛选仓库实例" onchange="this.form.submit()">
+      <option value="">全部实例</option>
       {% for p in providers %}
-      <option value="{{ p.platform }}">{{ p.instance_name }}</option>
+      {% set value = p.platform ~ ':' ~ p.instance_name %}
+      <option value="{{ value }}"{{ ' selected' if scope == value }}>{{ p.instance_name }} ({{ p.platform }})</option>
       {% endfor %}
     </select>
-  </div>
+    <noscript><button class="btn" type="submit">筛选</button></noscript>
+  </form>
 </nav>
 <main>
+{% macro pagination(name, panel, label) %}
+{% set page = pages[name] %}
+{% if page.number > 1 or page.more %}
+<div class="pagination" role="group" aria-label="{{ label }}分页">
+  {% if page.number > 1 %}<a class="btn" href="{{ url_for('dashboard', provider=scope or none, tab=panel, **{name: page.number - 1}) }}">上一页</a>{% endif %}
+  <span class="muted">第 {{ page.number }} 页</span>
+  {% if page.more %}<a class="btn" href="{{ url_for('dashboard', provider=scope or none, tab=panel, **{name: page.number + 1}) }}">下一页</a>{% endif %}
+</div>
+{% endif %}
+{% endmacro %}
 
 <!-- ============ 概览 ============ -->
-<section class="tab-pane active" data-pane="overview">
+<section class="tab-pane{{ ' active' if tab == 'overview' }}" data-pane="overview">
   <div class="stat-grid">
-    <div class="stat"><b id="stat-projects">{{ stats_by_platform[""]["counts"]["projects"] }}</b><span>项目</span></div>
-    <div class="stat"><b id="stat-scanned">{{ stats_by_platform[""]["counts"]["scanned"] }}</b><span>已扫描</span></div>
-    <div class="stat"><b id="stat-diffs">{{ stats_by_platform[""]["counts"]["diffs"] }}</b><span>提交 diff</span></div>
-    <div class="stat"><b id="stat-top">{{ stats_by_platform[""]["counts"]["top_cnt"] }}</b><span>最活跃提交</span></div>
-    <div class="stat"><b id="stat-lang">{{ stats_by_platform[""]["counts"]["lang_count"] }}</b><span>语言种类</span></div>
+    <div class="stat"><b>{{ stats.counts.projects }}</b><span>项目</span></div>
+    <div class="stat"><b>{{ stats.counts.scanned }}</b><span>已扫描</span></div>
+    <div class="stat"><b>{{ stats.counts.diffs }}</b><span>提交 diff</span></div>
+    <div class="stat"><b>{{ top[0].cnt if top else 0 }}</b><span>最活跃提交</span></div>
+    <div class="stat"><b>{{ stats.langs|length }}</b><span>语言种类</span></div>
   </div>
 
   <div class="chart-row">
@@ -327,8 +334,8 @@ nav select:focus{outline:none;border-color:var(--accent2)}
     <div class="card-body"><table>
       <thead><tr><th>语言(后缀)</th><th style="width:90px">文件数</th><th>占比</th></tr></thead>
       <tbody>
-      {% set lang_total = lang_summary | map(attribute='1') | sum %}
-      {% for ext, cnt in lang_summary %}
+      {% set lang_total = stats.langs | map(attribute='1') | sum %}
+      {% for ext, cnt in stats.langs %}
       <tr><td><code>{{ ext }}</code></td><td>{{ cnt }}</td>
         <td>
           <div class="bar-wrap">
@@ -344,7 +351,7 @@ nav select:focus{outline:none;border-color:var(--accent2)}
 </section>
 
 <!-- ============ 推送 ============ -->
-<section class="tab-pane" data-pane="pushes">
+<section class="tab-pane{{ ' active' if tab == 'pushes' }}" data-pane="pushes">
   <!-- ① -->
   <div class="card" id="s1">
     <div class="card-head" onclick="toggleCard(this)"><h2>① 最近推送(谁推了 / 推了什么)</h2><div class="head-tools" onclick="event.stopPropagation()"><div class="search-wrap"><svg class="ic"><use href="#i-search"/></use></svg><input class="search-input" list="dl-s1" id="search-s1" placeholder="搜索 谁/项目/提交..." aria-label="搜索推送记录"></div><datalist id="dl-s1"></datalist></div><span class="chev">▼</span></div>
@@ -355,12 +362,12 @@ nav select:focus{outline:none;border-color:var(--accent2)}
       <tr data-platform="{{ p.platform or '' }}">
         <td class="muted">{{ p.received_at[:19].replace('T',' ') }}</td>
         <td>{{ p.user_name or '-' }}<br><span class="muted">{{ p.user_email or '' }}</span></td>
-        <td><a href="{{ p.project_web_url }}">{{ p.project_name }}</a><br><code>{{ (p.ref or '').replace('refs/heads/','') }}</code> · {{ p.total_commits }} commits</td>
+        <td><a href="{{ p.project_web_url | http_url }}">{{ p.project_name }}</a><br><code>{{ (p.ref or '').replace('refs/heads/','') }}</code> · {{ p.total_commits }} commits</td>
         <td>
           {% set commits = p.commits_json | from_json %}
           {% for c in commits %}
-            <div class="msg">{{ c.message.split('\n')[0] }}</div>
-            <div class="muted">by {{ (c.author or {}).name }} · {{ (c.id or '')[:8] }} <a href="{{ c.url }}" target="_blank">↗</a></div>
+            <div class="msg">{{ (c.message or '').split('\n')[0] }}</div>
+            <div class="muted">by {{ (c.author or {}).name }} · {{ (c.id or '')[:8] }} <a href="{{ c.url | http_url }}" target="_blank" rel="noopener noreferrer">↗</a></div>
             {% if c.added or c.modified or c.removed %}
             <div class="muted" style="margin-top:2px">
               {% for f in c.added %}<span class="add">+{{ f }}</span> {% endfor %}
@@ -375,12 +382,12 @@ nav select:focus{outline:none;border-color:var(--accent2)}
       {% else %}<tr><td colspan=4 class="empty">暂无推送事件。配置 Push webhook 后会实时出现。</td></tr>{% endfor %}
       <tr class="no-match" style="display:none"><td colspan="4" class="empty">无匹配结果</td></tr>
       </tbody>
-    </table></div>
+    </table>{{ pagination('pushes', 'pushes', '推送') }}</div>
   </div>
 </section>
 
 <!-- ============ 代码库 ============ -->
-<section class="tab-pane" data-pane="repos">
+<section class="tab-pane{{ ' active' if tab == 'repos' }}" data-pane="repos">
   <!-- ② -->
   <div class="card" id="s2">
     <div class="card-head" onclick="toggleCard(this)"><h2>② 代码库有什么</h2><div class="head-tools" onclick="event.stopPropagation()"><div class="search-wrap"><svg class="ic"><use href="#i-search"/></use></svg><input class="search-input" list="dl-s2" id="search-s2" placeholder="搜索 项目名..." aria-label="搜索代码库"></div><datalist id="dl-s2"></datalist></div><span class="chev">▼</span></div>
@@ -393,13 +400,13 @@ nav select:focus{outline:none;border-color:var(--accent2)}
         <td><code>{{ p.default_branch or '-' }}</code></td>
         <td>{{ p.visibility or '-' }}</td>
         <td class="muted">{{ (p.last_activity_at or '')[:19].replace('T',' ') }}</td>
-        <td><a href="{{ p.web_url }}" target="_blank">打开 ↗</a></td>
-        <td class="btn-row"><button class="btn ai" onclick="reviewProject('{{ p.id }}','{{ p.path_with_namespace or p.name }}')"><svg class="ic"><use href="#i-spark"/></use></svg>对话审阅</button></td>
+        <td><a href="{{ p.web_url | http_url }}" target="_blank" rel="noopener noreferrer">打开 ↗</a></td>
+        <td class="btn-row"><button class="btn ai" data-review="project" data-id="{{ p.id }}" data-title="{{ p.path_with_namespace or p.name }}"><svg class="ic"><use href="#i-spark"/></use></svg>对话审阅</button></td>
       </tr>
       {% else %}<tr><td colspan=6 class="empty">暂无项目。设置 GITLAB_TOKEN 后自动同步。</td></tr>{% endfor %}
       <tr class="no-match" style="display:none"><td colspan="6" class="empty">无匹配结果</td></tr>
       </tbody>
-    </table></div>
+    </table>{{ pagination('projects', 'repos', '代码库') }}</div>
   </div>
 
   <!-- ④ -->
@@ -420,17 +427,17 @@ nav select:focus{outline:none;border-color:var(--accent2)}
           {% if langs|length > 5 %}+{{ langs|length - 5 }}种{% endif %}
         </td>
         <td class="muted">{{ (s.scanned_at or '')[:16].replace('T',' ') or '未扫描' }}</td>
-        <td class="btn-row"><button class="btn ai" onclick="reviewProject('{{ s.project_id }}','{{ s.project_name }}')"><svg class="ic"><use href="#i-spark"/></use></svg>审阅</button></td>
+        <td class="btn-row"><button class="btn ai" data-review="project" data-id="{{ s.project_id }}" data-title="{{ s.project_name }}"><svg class="ic"><use href="#i-spark"/></use></svg>审阅</button></td>
       </tr>
       {% else %}<tr><td colspan=5 class="empty">后台正在扫描...</td></tr>{% endfor %}
       <tr class="no-match" style="display:none"><td colspan="5" class="empty">无匹配结果</td></tr>
       </tbody>
-    </table></div>
+    </table>{{ pagination('summaries', 'repos', '代码汇总') }}</div>
   </div>
 </section>
 
 <!-- ============ 提交 ============ -->
-<section class="tab-pane" data-pane="commits">
+<section class="tab-pane{{ ' active' if tab == 'commits' }}" data-pane="commits">
   <!-- ⑤ -->
   <div class="card" id="s5">
     <div class="card-head" onclick="toggleCard(this)"><h2>⑤ 别人最近提交扫描(实时 diff)</h2><div class="head-tools" onclick="event.stopPropagation()"><div class="search-wrap"><svg class="ic"><use href="#i-search"/></use></svg><input class="search-input" list="dl-s5" id="search-s5" placeholder="搜索 谁/项目/标题..." aria-label="搜索提交扫描"></div><datalist id="dl-s5"></datalist><button class="btn" id="refreshDiffsBtn" onclick="refreshDiffs()" title="刷新 diff"><svg class="ic"><use href="#i-refresh"/></use></button></div><span class="chev">▼</span></div>
@@ -455,14 +462,14 @@ nav select:focus{outline:none;border-color:var(--accent2)}
           {% endif %}
         </td>
         <td class="btn-row">
-          <button class="btn" onclick="openDiff('{{ d.commit_id }}')"><svg class="ic"><use href="#i-file"/></use></svg>详情</button>
-          <button class="btn ai" onclick="reviewCommit('{{ d.commit_id }}','{{ (d.title or '')[:40] }}')"><svg class="ic"><use href="#i-spark"/></use></svg>审阅</button>
+          <button class="btn" data-diff="{{ d.commit_id }}"><svg class="ic"><use href="#i-file"/></use></svg>详情</button>
+          <button class="btn ai" data-review="commit" data-id="{{ d.commit_id }}" data-title="{{ (d.title or '')[:40] }}"><svg class="ic"><use href="#i-spark"/></use></svg>审阅</button>
         </td>
       </tr>
       {% else %}<tr><td colspan=6 class="empty">暂无提交扫描数据。</td></tr>{% endfor %}
       <tr class="no-match" style="display:none"><td colspan="6" class="empty">无匹配结果</td></tr>
       </tbody>
-    </table></div>
+    </table>{{ pagination('diffs', 'commits', '提交扫描') }}</div>
   </div>
 
   <!-- ③ 贡献者提交(改为表格) -->
@@ -484,7 +491,7 @@ nav select:focus{outline:none;border-color:var(--accent2)}
 <div class="ai-panel" id="aiPanel" role="dialog" aria-label="AI 审阅对话">
   <div class="ai-panel-head">
     <select id="aiModel" aria-label="选择模型"></select>
-    <button class="btn" onclick="openAISettings()" title="AI 设置" aria-label="AI 设置"><svg class="ic"><use href="#i-gear"/></use></svg></button>
+    {% if g.dashboard_admin %}<button class="btn" onclick="openAISettings()" title="AI 设置" aria-label="AI 设置"><svg class="ic"><use href="#i-gear"/></use></svg></button>{% endif %}
     <button class="btn" onclick="newChat()" title="新建对话" aria-label="新建对话"><svg class="ic"><use href="#i-plus"/></use></svg></button>
     <button class="btn" onclick="showSessionList()" title="历史对话" aria-label="历史对话"><svg class="ic"><use href="#i-list"/></use></svg></button>
     <span class="ctx" id="aiCtx">无上下文</span>
@@ -502,6 +509,7 @@ nav select:focus{outline:none;border-color:var(--accent2)}
   </div>
 </div>
 
+{% if g.dashboard_admin %}
 <!-- AI 设置弹窗 -->
 <div class="overlay" id="aiSettingsOverlay" onclick="if(event.target===this)closeAISettings()" role="dialog" aria-label="AI 设置">
   <div class="modal" style="max-width:460px">
@@ -511,16 +519,16 @@ nav select:focus{outline:none;border-color:var(--accent2)}
     </div>
     <div class="modal-body">
       <div class="ai-set-form">
-        <label>接口格式</label>
+        <label for="aiSetFormat">接口格式</label>
         <select id="aiSetFormat">
           <option value="openai">OpenAI 兼容 (/chat/completions)</option>
           <option value="anthropic">Anthropic 兼容 (/messages)</option>
         </select>
-        <label>API URL</label>
-        <input id="aiSetUrl" type="text" placeholder="https://api.openai.com/v1" autocomplete="off">
-        <label>API Key</label>
+        <label for="aiSetUrl">API URL（部署配置）</label>
+        <input id="aiSetUrl" type="text" readonly>
+        <label for="aiSetKey">API Key</label>
         <input id="aiSetKey" type="password" placeholder="必填" autocomplete="off">
-        <div class="ai-set-hint" id="aiSetHint"></div>
+        <div class="ai-set-hint" id="aiSetHint" role="status"></div>
         <div class="ai-set-actions">
           <button class="btn" id="aiSetScanBtn" onclick="scanAIModels()"><svg class="ic"><use href="#i-refresh"/></use></svg>扫描模型</button>
           <button class="btn ai" onclick="saveAISettings()">保存</button>
@@ -530,6 +538,8 @@ nav select:focus{outline:none;border-color:var(--accent2)}
     </div>
   </div>
 </div>
+
+{% endif %}
 
 <!-- Diff 详情弹窗 -->
 <div class="overlay" id="diffOverlay" onclick="if(event.target===this)closeDiff()" role="dialog" aria-label="提交 diff 详情">
@@ -545,17 +555,6 @@ nav select:focus{outline:none;border-color:var(--accent2)}
   </div>
 </div>
 
-<!-- 贡献者提交弹窗 -->
-<div class="overlay" id="contribOverlay" onclick="if(event.target===this)closeContributor()" role="dialog" aria-label="贡献者最近提交">
-  <div class="modal">
-    <div class="modal-head">
-      <div><b id="contribName">贡献者</b> <span class="muted" id="contribMeta"></span></div>
-      <div class="btn-row"><button class="btn" onclick="closeContributor()"><svg class="ic"><use href="#i-x"/></use></svg>关闭</button></div>
-    </div>
-    <div class="modal-body" id="contribBody"><div class="empty">加载中...</div></div>
-  </div>
-</div>
-
 <script>
 // ---- 标签页切换 ----
 document.querySelectorAll('.tab').forEach(btn => {
@@ -565,30 +564,20 @@ document.querySelectorAll('.tab').forEach(btn => {
     btn.classList.add('active');
     const pane = document.querySelector('.tab-pane[data-pane="' + btn.dataset.tab + '"]');
     if(pane) pane.classList.add('active');
+    document.getElementById('filterTab').value = btn.dataset.tab;
+    const url = new URL(location.href);
+    url.searchParams.set('tab', btn.dataset.tab);
+    history.replaceState(null, '', url);
   });
 });
 
-// ---- 平台筛选 ----
-function filterPlatform(){
-  const v = document.getElementById('platformSelect').value;
-  currentPlatform = v || '';
-  // 统计数字随平台变化(不合并多平台)
-  const counts = curStats().counts;
-  document.getElementById('stat-projects').textContent = counts.projects;
-  document.getElementById('stat-scanned').textContent = counts.scanned;
-  document.getElementById('stat-diffs').textContent = counts.diffs;
-  document.getElementById('stat-top').textContent = counts.top_cnt;
-  document.getElementById('stat-lang').textContent = counts.lang_count;
-  // 图表随平台重绘
-  renderActivityChart();
-  renderLangDonut();
-  // ① ② ④ ⑤ 四张表的数据行 (有 data-platform 的 tr) 按平台显隐
-  document.querySelectorAll('tr[data-platform]').forEach(tr => {
-    tr.style.display = (!v || tr.dataset.platform === v) ? '' : 'none';
-  });
-  // 重放各模块搜索,保持与平台筛选一致
-  document.querySelectorAll('.search-input').forEach(i => i.dispatchEvent(new Event('input')));
-}
+document.querySelector('main').addEventListener('click', event => {
+  const button = event.target.closest('button[data-review], button[data-diff]');
+  if(!button) return;
+  const {review, id, title, diff} = button.dataset;
+  if(diff) openDiff(diff);
+  else reviewContext(review, id, title);
+});
 // ---- 模块内搜索(下拉框 + 搜索框) ----
 // rowSel: 数据行选择器; valueSel: 下拉取值单元格选择器 (取其首个文本节点)
 function bindCardSearch(inputId, dlId, rowSel, valueSel){
@@ -598,7 +587,6 @@ function bindCardSearch(inputId, dlId, rowSel, valueSel){
   const dl = dlId ? document.getElementById(dlId) : null;
   const emptyRow = card.querySelector('.no-match');
   const rows = Array.from(card.querySelectorAll(rowSel));
-  const platSel = document.getElementById('platformSelect');
   if(dl){
     const seen = new Set();
     rows.forEach(r => {
@@ -609,11 +597,9 @@ function bindCardSearch(inputId, dlId, rowSel, valueSel){
   }
   input.addEventListener('input', () => {
     const q = input.value.trim().toLowerCase();
-    const pv = platSel ? platSel.value : '';
     let vis = 0;
     rows.forEach(r => {
-      const platformOk = !r.dataset.platform || !pv || r.dataset.platform === pv;
-      const m = platformOk && (!q || r.textContent.toLowerCase().includes(q));
+      const m = !q || r.textContent.toLowerCase().includes(q);
       r.style.display = m ? '' : 'none';
       if(m) vis++;
     });
@@ -649,10 +635,8 @@ if(s3input){
     if(nm) nm.style.display = (vis===0 && items.length) ? '' : 'none';
   });
 }
-// ---- 图表 / 平台统计 ----
-const PLATFORM_STATS = {{ stats_by_platform | tojson }};
-let currentPlatform = '';  // '' = 全部
-function curStats(){ return PLATFORM_STATS[currentPlatform] || PLATFORM_STATS['']; }
+// ---- 图表 / 实例统计 ----
+const STATS = {{ stats | tojson }};
 
 let tipEl = null;
 function getTip(){
@@ -680,8 +664,8 @@ function setChartType(t){
 function renderActivityChart(){
   const box = document.getElementById('activityChart');
   if(!box) return;
-  const hist = curStats().commit_history.map(r=>r[0]);
-  const cnt = curStats().commit_history.map(r=>r[1]);
+  const hist = STATS.commit_history.map(r=>r[0]);
+  const cnt = STATS.commit_history.map(r=>r[1]);
   const total = cnt.reduce((a,b)=>a+b,0);
   document.getElementById('actTotal').textContent = '· 共 ' + total + ' 次提交';
   if(!hist.length){ box.innerHTML = '<div class="empty">暂无提交数据</div>'; return; }
@@ -735,7 +719,7 @@ function renderLangDonut(){
   const box = document.getElementById('langDonut');
   const leg = document.getElementById('langLegend');
   if(!box) return;
-  const LANGS = curStats().langs.slice(0,8);
+  const LANGS = STATS.langs.slice(0,8);
   if(!LANGS.length){ box.innerHTML = '<div class="empty">暂无语言数据</div>'; leg.innerHTML=''; return; }
   const total = LANGS.reduce((a,l)=>a+l[1],0);
   const colors = ['#6366F1','#34D399','#F59E0B','#60A5FA','#F87171','#A78BFA','#F472B6','#2DD4BF'];
@@ -750,7 +734,11 @@ function renderLangDonut(){
     const p1x = cx2 + R*Math.cos(a1*Math.PI/180), p1y = cy2 + R*Math.sin(a1*Math.PI/180);
     const p2x = cx2 + R*Math.cos(a2*Math.PI/180), p2y = cy2 + R*Math.sin(a2*Math.PI/180);
     const large = (a2-a1) > 180 ? 1 : 0;
-    svg += '<path class="donut-seg" data-i="'+i+'" style="transform-origin:'+cx2+'px '+cy2+'px" fill="'+colors[i%colors.length]+'" d="M '+cx2+' '+cy2+' L '+p1x+' '+p1y+' A '+R+' '+R+' 0 '+large+' 1 '+p2x+' '+p2y+' Z"><title>'+l[0]+': '+l[1]+' 文件 ('+Math.round(frac*100)+'%)</title></path>';
+    if(LANGS.length === 1){
+      svg += '<circle class="donut-seg" data-i="0" fill="'+colors[0]+'" cx="'+cx2+'" cy="'+cy2+'" r="'+R+'"/>';
+    } else {
+      svg += '<path class="donut-seg" data-i="'+i+'" style="transform-origin:'+cx2+'px '+cy2+'px" fill="'+colors[i%colors.length]+'" d="M '+cx2+' '+cy2+' L '+p1x+' '+p1y+' A '+R+' '+R+' 0 '+large+' 1 '+p2x+' '+p2y+' Z"><title>'+escapeHtml(l[0])+': '+l[1]+' 文件 ('+Math.round(frac*100)+'%)</title></path>';
+    }
   });
   svg += '<circle class="donut-center" cx="'+cx2+'" cy="'+cy2+'" r="'+(R-22)+'"/><text x="'+cx2+'" y="'+cy2+'" text-anchor="middle" dy="5" font-size="11" fill="var(--text)">'+LANGS.length+'<tspan font-size="8" dy="10" x="'+cx2+'" fill="var(--muted)">语言</tspan></text>';
   svg += '</svg>';
@@ -760,7 +748,7 @@ function renderLangDonut(){
     const i = +path.dataset.i;
     const l = LANGS[i];
     path.onmouseenter = ()=>{ svgEl.classList.add('hov'); path.classList.add('active'); };
-    path.onmousemove = (e)=>showTip(e, '<div class="t-label"><span class="dot" style="background:'+colors[i%colors.length]+'"></span>'+l[0]+'</div><div class="t-val">'+l[1]+' 文件 · '+Math.round(l[1]/total*100)+'%</div>');
+    path.onmousemove = (e)=>showTip(e, '<div class="t-label"><span class="dot" style="background:'+colors[i%colors.length]+'"></span>'+escapeHtml(l[0])+'</div><div class="t-val">'+l[1]+' 文件 · '+Math.round(l[1]/total*100)+'%</div>');
     path.onmouseleave = ()=>{ svgEl.classList.remove('hov'); path.classList.remove('active'); hideTip(); };
   });
   const shown = LANGS.slice(0,6);
@@ -769,45 +757,45 @@ function renderLangDonut(){
     return '<div class="li"><span class="sw" style="background:'+colors[i%colors.length]+'"></span>'+escapeHtml(l[0])+'<span class="n">'+l[1]+'</span><span class="pct">'+pct+'%</span></div>';
   }).join('');
 }
-filterPlatform(); // 首次加载: 初始化平台筛选、统计与图表
+renderActivityChart();
+renderLangDonut();
 
-const AI_MODELS = {{ ai_models | tojson }};
 let sessions = loadSessions();
-let currentSessionId = localStorage.getItem('ai_current') || sessions[0] && sessions[0].id;
-let chatHistory = [];
-let currentCtx = null;
-let sending = false;
+let currentSessionId = localStorage.getItem('ai_current') || (sessions[0] && sessions[0].id);
+let pendingReply = null;
+
+function currentSession(){ return sessions.find(s => s.id === currentSessionId); }
 
 function loadSessions(){
-  let s = JSON.parse(localStorage.getItem('ai_sessions') || '[]');
-  if(s.length === 0){
+  try{
+    const saved = JSON.parse(localStorage.getItem('ai_sessions') || '[]');
+    if(Array.isArray(saved) && saved.length) return saved.filter(s => s && typeof s.id === 'string' && Array.isArray(s.messages));
     const old = JSON.parse(localStorage.getItem('ai_history') || '[]');
-    if(old.length) s = [{id:sessId(), title:(old[0].content||'新对话').slice(0,20), messages:old, updatedAt:Date.now()}];
-  }
-  return s;
+    if(Array.isArray(old) && old.length) return [{id:sessId(), title:(old[0].content||'新对话').slice(0,20), messages:old, updatedAt:Date.now()}];
+  }catch(e){}
+  return [];
 }
-function saveSessions(){ localStorage.setItem('ai_sessions', JSON.stringify(sessions)); }
+function saveSessions(){
+  try{ localStorage.setItem('ai_sessions', JSON.stringify(sessions)); }
+  catch(e){ document.getElementById('aiHint').textContent = '无法保存对话到浏览器，当前页面仍可使用'; }
+}
 function sessId(){ return 'sess_'+Date.now().toString(36)+Math.random().toString(36).slice(2,6); }
-function ensureCurrent(){
-  let cur = sessions.find(s=>s.id===currentSessionId);
-  if(!cur){
-    if(sessions.length){ currentSessionId = sessions[0].id; cur = sessions[0]; }
-    else { cur = {id:sessId(), title:'新对话', messages:[], updatedAt:Date.now()}; sessions.unshift(cur); currentSessionId = cur.id; }
-  }
-  chatHistory = cur.messages;
-  localStorage.setItem('ai_current', currentSessionId);
-}
-ensureCurrent();
-
-function newChat(){
-  hideSessionList();
+function createSession(){
   const s = {id:sessId(), title:'新对话', messages:[], updatedAt:Date.now()};
   sessions.unshift(s);
+  return s;
+}
+function selectSession(s){
   currentSessionId = s.id;
-  chatHistory = s.messages;
-  localStorage.setItem('ai_current', currentSessionId);
-  saveSessions();
+  localStorage.setItem('ai_current', s.id);
+  hideSessionList();
   renderHistory();
+}
+selectSession(currentSession() || sessions[0] || createSession());
+
+function newChat(){
+  selectSession(createSession());
+  saveSessions();
 }
 function showSessionList(){
   const list = document.getElementById('aiSessionList');
@@ -820,43 +808,38 @@ function showSessionList(){
       item.className = 'sess-item' + (s.id===currentSessionId?' active':'');
       const d = new Date(s.updatedAt);
       const dateStr = isNaN(d) ? '' : d.toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
-      item.innerHTML = '<div class="sess-title">'+escapeHtml(s.title||'新对话')+'</div>'
-        + '<div class="sess-meta">'+dateStr+' · '+s.messages.length+' 条</div>'
-        + '<div class="sess-actions">'
-        + (s.id===currentSessionId?'<span class="muted">当前</span>':'<button class="btn" onclick="switchSession(\''+s.id+'\')">切换</button>')
-        + '<button class="btn" onclick="deleteSession(\''+s.id+'\')">删除</button></div>';
+      item.innerHTML = '<div class="sess-title"></div>'
+        + '<div class="sess-meta"></div><div class="sess-actions"></div>';
+      item.querySelector('.sess-title').textContent = s.title || '新对话';
+      item.querySelector('.sess-meta').textContent = dateStr+' · '+s.messages.length+' 条';
+      const actions = item.querySelector('.sess-actions');
+      if(s.id === currentSessionId){
+        const current = document.createElement('span');
+        current.className = 'muted';
+        current.textContent = '当前';
+        actions.appendChild(current);
+      } else {
+        const open = document.createElement('button');
+        open.className = 'btn';
+        open.textContent = '切换';
+        open.onclick = () => selectSession(s);
+        actions.appendChild(open);
+      }
+      const remove = document.createElement('button');
+      remove.className = 'btn';
+      remove.textContent = '删除';
+      remove.onclick = () => deleteSession(s.id);
+      actions.appendChild(remove);
       list.appendChild(item);
     });
   }
   list.classList.add('show');
 }
 function hideSessionList(){ document.getElementById('aiSessionList').classList.remove('show'); }
-function switchSession(id){
-  const s = sessions.find(x=>x.id===id);
-  if(!s) return;
-  currentSessionId = id;
-  chatHistory = s.messages;
-  localStorage.setItem('ai_current', id);
-  hideSessionList();
-  renderHistory();
-}
 function deleteSession(id){
-  const wasCurrent = currentSessionId===id;
-  sessions = sessions.filter(s=>s.id!==id);
-  if(!sessions.length){
-    const s={id:sessId(),title:'新对话',messages:[],updatedAt:Date.now()};
-    sessions.unshift(s); currentSessionId=s.id; chatHistory=s.messages;
-    localStorage.setItem('ai_current', currentSessionId);
-    renderHistory();
-    hideSessionList();
-  } else if(wasCurrent){
-    currentSessionId=sessions[0].id; chatHistory=sessions[0].messages;
-    localStorage.setItem('ai_current', currentSessionId);
-    renderHistory();
-    hideSessionList();
-  } else {
-    showSessionList();
-  }
+  sessions = sessions.filter(s => s.id !== id);
+  if(id === currentSessionId) selectSession(sessions[0] || createSession());
+  else showSessionList();
   saveSessions();
 }
 
@@ -874,12 +857,13 @@ function populateModels(models, def){
 }
 async function loadAIConfig(){
   try{
-    const r = await fetch('/api/ai/config');
+    const r = await fetch('/api/ai/models');
+    if(!r.ok) throw new Error('模型列表加载失败');
     const d = await r.json();
     populateModels(d.models, d.default);
-  }catch(e){ populateModels(AI_MODELS, AI_MODELS[0]); }
+  }catch(e){ document.getElementById('aiHint').textContent = e.message; }
 }
-loadAIConfig();
+populateModels({{ ai_models | tojson }}, {{ ai_default_model | tojson }});
 
 async function openAISettings(){
   document.getElementById('aiSettingsOverlay').classList.add('show');
@@ -942,12 +926,16 @@ async function scanAIModels(){
 
 function renderHistory(){
   const box = document.getElementById('aiMsgs');
+  const s = currentSession();
+  const context = s.context;
+  document.getElementById('aiCtx').textContent = context ? context.label : '无上下文';
+  document.getElementById('aiHint').textContent = context ? '已绑定上下文: '+context.label : '';
   box.querySelectorAll('.ai-msg').forEach(el => el.remove());
-  if(!chatHistory.length){
+  if(!s.messages.length){
     box.insertAdjacentHTML('beforeend', '<div class="ai-msg assistant">你好!我是 AI 代码审阅助手。点击项目或提交的「审阅」按钮绑定上下文,然后向我提问。</div>');
-    return;
   }
-  chatHistory.forEach(h => box.appendChild(makeMsg(h.role, h.content)));
+  s.messages.forEach(h => box.appendChild(makeMsg(h.role, h.content)));
+  if(pendingReply && pendingReply.session === s) box.appendChild(pendingReply.element);
   box.scrollTop = box.scrollHeight;
 }
 
@@ -987,54 +975,61 @@ function toggleAI(){
   else { p.classList.add('show'); renderHistory(); document.getElementById('aiInput').focus(); }
 }
 
-function setCtx(type, id, label){
-  currentCtx = {type, id, label};
-  document.getElementById('aiCtx').innerHTML = '📋 <b>'+escapeHtml(label)+'</b>';
-  document.getElementById('aiHint').textContent = '已绑定上下文: '+label;
+function clearCtx(){
+  const s = currentSession();
+  if(s.context && s.messages.length) newChat();
+  else { delete s.context; renderHistory(); saveSessions(); }
+  document.getElementById('aiPanel').classList.remove('show');
+  hideSessionList();
 }
-function clearCtx(){ currentCtx=null; document.getElementById('aiCtx').textContent='无上下文'; document.getElementById('aiHint').textContent=''; document.getElementById('aiPanel').classList.remove('show'); hideSessionList(); }
 
-function reviewProject(id, name){
-  setCtx('project', id, '项目: '+name);
-  toggleAI();
-  promptReview('请审阅这个项目的整体代码结构、技术栈和代码质量,指出潜在问题和改进建议。');
-}
-function reviewCommit(id, title){
-  setCtx('commit', id, '提交: '+title);
-  toggleAI();
-  promptReview('请审阅这次提交的代码变更:做了什么、实现是否合理、有无 bug 或安全风险、改进建议。');
+function reviewContext(type, id, title){
+  let s = currentSession();
+  if(s.messages.length && (s.context?.type !== type || s.context?.id !== id)) s = createSession();
+  const label = (type === 'project' ? '项目: ' : '提交: ') + title;
+  s.context = {type, id, label};
+  selectSession(s);
+  saveSessions();
+  document.getElementById('aiPanel').classList.add('show');
+  promptReview(type === 'project'
+    ? '请审阅这个项目的整体代码结构、技术栈和代码质量,指出潜在问题和改进建议。'
+    : '请审阅这次提交的代码变更:做了什么、实现是否合理、有无 bug 或安全风险、改进建议。');
 }
 function promptReview(text){
   document.getElementById('aiInput').value = text;
   document.getElementById('aiInput').focus();
 }
 
-function onKey(e){ if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); sendChat(); } }
+function onKey(e){ if(e.key==='Enter' && !e.shiftKey && !e.isComposing){ e.preventDefault(); sendChat(); } }
 
 async function sendChat(){
-  if(sending) return;
+  if(pendingReply) return;
   const input = document.getElementById('aiInput');
   const msg = input.value.trim();
   if(!msg) return;
+  const session = currentSession();
+  const context = session.context;
+  const history = session.messages.slice(-20);
   input.value = '';
-  sending = true;
   document.getElementById('aiSend').disabled = true;
 
-  chatHistory.push({role:'user', content:msg});
+  session.messages.push({role:'user', content:msg});
+  if(session.title === '新对话') session.title = msg.slice(0,20);
+  session.updatedAt = Date.now();
   const box = document.getElementById('aiMsgs');
-  box.appendChild(makeMsg('user', msg));
   const aiEl = document.createElement('div');
   aiEl.className = 'ai-msg assistant';
   aiEl.innerHTML = '<span class="spinner"></span><span class="muted">思考中...</span>';
-  box.appendChild(aiEl);
-  box.scrollTop = box.scrollHeight;
+  pendingReply = {session, element:aiEl};
+  renderHistory();
+  saveSessions();
 
   const body = {
     message: msg,
     model: sel.value,
-    context_type: currentCtx ? currentCtx.type : null,
-    context_id: currentCtx ? currentCtx.id : null,
-    history: chatHistory.slice(0, -1)
+    context_type: context?.type ?? null,
+    context_id: context?.id ?? null,
+    history
   };
   let full = '';
   try{
@@ -1063,38 +1058,33 @@ async function sendChat(){
           if(obj.content){ full += obj.content; aiEl.innerHTML = renderMd(full); }
         }catch(e){}
       }
-      box.scrollTop = box.scrollHeight;
+      if(session === currentSession()) box.scrollTop = box.scrollHeight;
     }
-    if(!full && !aiEl.classList.contains('err')) aiEl.innerHTML = '<span class="muted">(空响应)</span>';
-    if(full){ chatHistory.push({role:'assistant', content:full}); }
+    if(!full && !aiEl.classList.contains('err')) aiEl.textContent = '(空响应)';
+    if(full && sessions.includes(session)) session.messages.push({role:'assistant', content:full});
   }catch(e){
     aiEl.classList.add('err');
-    aiEl.innerHTML = '⚠ ' + escapeHtml(e.message);
+    aiEl.textContent = '⚠ ' + e.message;
   }finally{
-    const cur = sessions.find(s=>s.id===currentSessionId);
-    if(cur){
-      cur.updatedAt = Date.now();
-      if(cur.title==='新对话'){
-        const firstUser = chatHistory.find(m=>m.role==='user');
-        if(firstUser) cur.title = firstUser.content.slice(0,20);
-      }
+    pendingReply = null;
+    document.getElementById('aiSend').disabled = false;
+    if(sessions.includes(session)){
+      session.updatedAt = Date.now();
       saveSessions();
     }
-    sending = false;
-    document.getElementById('aiSend').disabled = false;
-    box.scrollTop = box.scrollHeight;
+    if(session === currentSession()) box.scrollTop = box.scrollHeight;
   }
 }
 
 async function openDiff(commitId){
   document.getElementById('diffTitle').textContent = '提交详情';
-  document.getElementById('diffMeta').textContent = commitId.slice(0,8);
+  document.getElementById('diffMeta').textContent = commitId.split(':').pop().slice(0,8);
   document.getElementById('diffBody').innerHTML = '<div class="empty"><span class="spinner"></span>加载中...</div>';
   document.getElementById('diffOverlay').classList.add('show');
   const btn = document.getElementById('diffReviewBtn');
-  btn.onclick = () => { closeDiff(); reviewCommit(commitId, '详情'); };
+  btn.onclick = () => { closeDiff(); reviewContext('commit', commitId, '详情'); };
   try{
-    const r = await fetch('/api/commits/'+commitId+'/diff');
+    const r = await fetch('/api/commits/'+encodeURIComponent(commitId)+'/diff');
     const d = await r.json();
     if(d.error) throw new Error(d.error);
     document.getElementById('diffTitle').textContent = '完整 Diff';
@@ -1118,89 +1108,23 @@ async function openDiff(commitId){
 }
 function closeDiff(){ document.getElementById('diffOverlay').classList.remove('show'); }
 
-// ---- 贡献者提交弹窗(卡片版,弹窗用) ----
-let contribState = { email: null, name: null, offset: 0, limit: 20, total: 0 };
-function openContributor(email, name){
-  contribState = { email: email, name: name, offset: 0, limit: 20, total: 0 };
-  document.getElementById('contribName').textContent = name || email || '贡献者';
-  document.getElementById('contribMeta').textContent = email || '';
-  document.getElementById('contribBody').innerHTML = '<div class="empty"><span class="spinner"></span>加载中...</div>';
-  document.getElementById('contribOverlay').classList.add('show');
-  loadContributorPage();
-}
-function closeContributor(){ document.getElementById('contribOverlay').classList.remove('show'); }
-async function loadContributorPage(){
-  const { email, offset, limit } = contribState;
-  const body = document.getElementById('contribBody');
-  let moreBtn = document.getElementById('contribMore');
-  if(moreBtn) moreBtn.disabled = true;
-  if(offset === 0) body.innerHTML = '<div class="empty"><span class="spinner"></span>加载中...</div>';
-  try{
-    const url = '/api/contributors/commits?email=' + encodeURIComponent(email)
-      + '&limit=' + limit + '&offset=' + offset + '&days=30';
-    const r = await fetch(url);
-    const d = await r.json();
-    if(d.error) throw new Error(d.error);
-    contribState.total = d.total || 0;
-    if(offset === 0){
-      body.innerHTML = '';
-      if(!d.items.length){
-        body.innerHTML = '<div class="empty">近 30 天无提交记录</div>';
-        return;
-      }
-    }
-    d.items.forEach(it => body.appendChild(makeContribItem(it)));
-    // 加载更多按钮
-    if(moreBtn) moreBtn.remove();
-    if(offset + d.items.length < contribState.total){
-      const btn = document.createElement('button');
-      btn.id = 'contribMore';
-      btn.className = 'btn';
-      btn.textContent = '加载更多(' + (contribState.total - offset - d.items.length) + ' 条)';
-      btn.onclick = () => { contribState.offset += contribState.limit; loadContributorPage(); };
-      body.appendChild(btn);
-    }
-  }catch(e){
-    body.innerHTML = '<div class="empty">加载失败: ' + escapeHtml(e.message) + '</div>';
-  }
-}
-function makeContribItem(it){
-  const div = document.createElement('div');
-  div.className = 'contrib-item';
-  const date = (it.committed_date || '').slice(0,16).replace('T',' ');
-  const adds = it.additions==null ? '-' : it.additions;
-  const dels = it.deletions==null ? '-' : it.deletions;
-  const files = it.files_changed==null ? '-' : it.files_changed;
-  div.innerHTML =
-    '<div class="ci-top"><div class="ci-title">' + escapeHtml(it.title || '(无标题)') + '</div></div>'
-    + '<div class="ci-meta"><span>' + date + '</span>'
-    + '<span>' + escapeHtml(it.project_name || '-') + '</span>'
-    + '<span class="add">+' + adds + '</span> <span class="del">-' + dels + '</span>'
-    + '<span class="muted">' + files + ' 文件</span></div>'
-    + '<div class="ci-actions">'
-    + '<button class="btn" onclick="openDiff(\'' + it.id + '\')"><svg class="ic"><use href="#i-file"/></use></svg>详情</button>'
-    + '<button class="btn ai" onclick="reviewCommit(\'' + it.id + '\',\'' + escapeHtml((it.title||'').slice(0,40)).replace(/'/g,'\\\\\'') + '\')"><svg class="ic"><use href="#i-spark"/></use></svg>审阅</button>'
-    + '</div>';
-  return div;
-}
-// ③ 内联表格行版(修复旧 bug: load-more 按钮选中器误匹配行内按钮)
 function makeContribRow(it){
-  const tr = document.createElement('tr');
-  tr.className = 'contrib-item';
-  const date = (it.committed_date || '').slice(0,16).replace('T',' ');
-  const adds = it.additions==null ? '-' : it.additions;
-  const dels = it.deletions==null ? '-' : it.deletions;
-  const files = it.files_changed==null ? '-' : it.files_changed;
-  tr.innerHTML =
-    '<td class="muted">' + date + '</td>'
-    + '<td class="muted">' + escapeHtml(it.project_name || '-') + '</td>'
-    + '<td><div class="msg ci-title">' + escapeHtml(it.title || '(无标题)') + '</div></td>'
-    + '<td><span class="add">+' + adds + '</span> <span class="del">-' + dels + '</span> <span class="muted">' + files + ' 文件</span></td>'
-    + '<td class="btn-row">'
-    + '<button class="btn" onclick="openDiff(\'' + it.id + '\')"><svg class="ic"><use href="#i-file"/></use></svg>详情</button> '
-    + '<button class="btn ai" onclick="reviewCommit(\'' + it.id + '\',\'' + escapeHtml((it.title||'').slice(0,40)).replace(/'/g,'\\\\\'') + '\')"><svg class="ic"><use href="#i-spark"/></use></svg>审阅</button>'
-    + '</td>';
-  return tr;
+  const row = document.createElement('tr');
+  row.className = 'contrib-item';
+  row.innerHTML = '<td class="muted"></td><td class="muted"></td><td class="msg ci-title"></td>'
+    + '<td><span class="add"></span> <span class="del"></span> <span class="muted"></span></td>'
+    + '<td class="btn-row"><button class="btn"><svg class="ic"><use href="#i-file"/></svg>详情</button> '
+    + '<button class="btn ai"><svg class="ic"><use href="#i-spark"/></svg>审阅</button></td>';
+  row.cells[0].textContent = (it.committed_date || '').slice(0,16).replace('T',' ');
+  row.cells[1].textContent = it.project_name || '-';
+  row.cells[2].textContent = it.title || '(无标题)';
+  row.querySelector('.add').textContent = '+' + (it.additions ?? '-');
+  row.querySelector('.del').textContent = '-' + (it.deletions ?? '-');
+  row.querySelector('td:nth-child(4) .muted').textContent = (it.files_changed ?? '-') + ' 文件';
+  const [details, review] = row.querySelectorAll('button');
+  details.dataset.diff = it.id;
+  Object.assign(review.dataset, {review:'commit', id:it.id, title:(it.title || '').slice(0,40)});
+  return row;
 }
 
 renderHistory();
@@ -1208,11 +1132,13 @@ renderHistory();
 // ---- 贡献者下拉框 ----
 const contribSelect = document.getElementById('contribSelect');
 const contribInline = document.getElementById('contribInline');
-let contribOffset = 0; const contribLimit = 20;
+const providerScope = document.getElementById('platformSelect').value;
+let contributorRequest;
 
 async function loadContributors(){
   try{
-    const r = await fetch('/api/contributors?limit=500');
+    const r = await fetch('/api/contributors?' + new URLSearchParams({provider:providerScope, limit:500}));
+    if(!r.ok) throw new Error('加载贡献者失败');
     const d = await r.json();
     contribSelect.innerHTML = '<option value="">— 选择贡献者 —</option>';
     (d.items||[]).forEach(p=>{
@@ -1224,63 +1150,66 @@ async function loadContributors(){
   }catch(e){ contribSelect.innerHTML = '<option value="">加载失败</option>'; }
 }
 contribSelect.onchange = () => {
-  if(!contribSelect.value){ contribInline.innerHTML = '<div class="empty">选择一个贡献者查看其最近提交</div>'; return; }
-  contribOffset = 0;
-  loadContribCommitsInline();
-};
-async function loadContribCommitsInline(){
-  const email = contribSelect.value;
-  const name = contribSelect.selectedOptions[0].text.replace(/ \(\d+\)$/,'');
-  contribInline.innerHTML = '<div class="empty"><span class="spinner"></span>加载中...</div>';
-  try{
-    const url = '/api/contributors/commits?email=' + encodeURIComponent(email)
-      + '&limit=' + contribLimit + '&offset=' + contribOffset + '&days=30';
-    const r = await fetch(url);
-    const d = await r.json();
-    if(d.error) throw new Error(d.error);
-    if(!d.items.length){ contribInline.innerHTML = '<div class="empty">近 30 天无提交</div>'; return; }
-    contribInline.innerHTML = '<div class="muted" style="margin:0 0 10px">'+escapeHtml(name)+' · 共 '+d.total+' 条</div>'
-      + '<div class="contrib-table-wrap"><table><thead><tr><th>时间</th><th>项目</th><th>提交</th><th>变更</th><th>操作</th></tr></thead><tbody id="contribTbody"></tbody></table></div>';
-    const tbody = document.getElementById('contribTbody');
-    d.items.forEach(it => tbody.appendChild(makeContribRow(it)));
+  contributorRequest?.abort();
+  if(!contribSelect.value){
+    contribInline.innerHTML = '<div class="empty">选择一个贡献者查看其最近提交</div>';
     rebuildS3Datalist();
-    if(contribOffset + d.items.length < d.total){
-      const btn = document.createElement('button');
-      btn.id = 'contribMoreInline';
-      btn.className = 'btn';
-      btn.style.display = 'block';
-      btn.style.margin = '12px auto';
-      btn.textContent = '加载更多(' + (d.total - contribOffset - d.items.length) + ' 条)';
-      btn.onclick = () => { contribOffset += contribLimit; loadContribCommitsInline_append(); };
-      contribInline.appendChild(btn);
-    }
-  }catch(e){ contribInline.innerHTML = '<div class="empty">加载失败: '+escapeHtml(e.message)+'</div>'; }
-}
-async function loadContribCommitsInline_append(){
+    return;
+  }
+  loadContributorCommits();
+};
+async function loadContributorCommits(offset = 0){
   const email = contribSelect.value;
+  const controller = new AbortController();
+  contributorRequest = controller;
   const more = document.getElementById('contribMoreInline');
   if(more) more.disabled = true;
+  if(!offset) contribInline.innerHTML = '<div class="empty"><span class="spinner"></span>加载中...</div>';
   try{
-    const url = '/api/contributors/commits?email=' + encodeURIComponent(email)
-      + '&limit=' + contribLimit + '&offset=' + contribOffset + '&days=30';
-    const r = await fetch(url);
+    const query = new URLSearchParams({email, provider:providerScope, offset, limit:20, days:30});
+    const r = await fetch('/api/contributors/commits?' + query, {signal:controller.signal});
     const d = await r.json();
-    if(more) more.remove();
+    if(!r.ok) throw new Error(d.error || '加载提交失败');
+    if(controller.signal.aborted) return;
+    if(!offset){
+      if(!d.items.length){
+        contribInline.innerHTML = '<div class="empty">近 30 天无提交</div>';
+        rebuildS3Datalist();
+        return;
+      }
+      contribInline.innerHTML = '<div class="muted" id="contribTotal" style="margin:0 0 10px"></div>'
+        + '<div class="contrib-table-wrap"><table><thead><tr><th>时间</th><th>项目</th><th>提交</th><th>变更</th><th>操作</th></tr></thead><tbody id="contribTbody"></tbody></table></div>'
+        + '<div class="empty no-match" style="display:none">无匹配结果</div>';
+      document.getElementById('contribTotal').textContent = (d.name || email) + ' · 共 ' + d.total + ' 条';
+    }
     const tbody = document.getElementById('contribTbody');
     d.items.forEach(it => tbody.appendChild(makeContribRow(it)));
     rebuildS3Datalist();
-    if(contribOffset + d.items.length < d.total){
-      const nb = document.createElement('button');
-      nb.id = 'contribMoreInline';
-      nb.className = 'btn';
-      nb.style.display = 'block';
-      nb.style.margin = '12px auto';
-      nb.textContent = '加载更多(' + (d.total - contribOffset - d.items.length) + ' 条)';
-      nb.onclick = () => { contribOffset += contribLimit; loadContribCommitsInline_append(); };
-      contribInline.appendChild(nb);
+    s3input.dispatchEvent(new Event('input'));
+    if(more) more.remove();
+    const nextOffset = offset + d.items.length;
+    if(d.items.length && nextOffset < d.total){
+      const button = document.createElement('button');
+      button.id = 'contribMoreInline';
+      button.className = 'btn';
+      button.style.display = 'block';
+      button.style.margin = '12px auto';
+      button.textContent = '加载更多(' + (d.total - nextOffset) + ' 条)';
+      button.onclick = () => loadContributorCommits(nextOffset);
+      contribInline.appendChild(button);
     }
-
-  }catch(e){ if(more) more.disabled = false; }
+  }catch(e){
+    if(controller.signal.aborted) return;
+    if(more){
+      more.disabled = false;
+      more.textContent = '加载失败，重试';
+    } else {
+      const error = document.createElement('div');
+      error.className = 'empty';
+      error.textContent = '加载失败: ' + e.message;
+      contribInline.replaceChildren(error);
+    }
+  }
 }
 loadContributors();
 
@@ -1291,13 +1220,13 @@ async function refreshDiffs(){
   btn.disabled = true;
   btn.innerHTML = '<span class="spinner"></span>刷新中...';
   try{
-    const r = await fetch('/api/commits/refresh-diffs', {method:'POST'});
+    const r = await fetch('/api/commits/refresh-diffs', {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'});
     const d = await r.json();
     if(!r.ok) throw new Error(d.error||('HTTP '+r.status));
-    btn.innerHTML = '✓ 已触发, 5s 后重载';
+    btn.textContent = '已请求补抓';
     setTimeout(() => { location.reload(); }, 5000);
   }catch(e){
-    btn.innerHTML = '⚠ ' + e.message;
+    btn.textContent = '⚠ ' + e.message;
     btn.disabled = false;
     setTimeout(() => { btn.innerHTML = orig; }, 3000);
   }
